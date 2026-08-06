@@ -48,7 +48,7 @@ erDiagram
 
     CLIENTES {
         uuid id PK "= perfiles.id"
-        uuid entrenador_id FK "null hasta que se vincula"
+        uuid entrenador_id FK "definido en el alta, el cliente lo elige"
         text objetivo
         text info_fisica
         text observaciones
@@ -196,7 +196,7 @@ erDiagram
 ## 2. Notas por tabla
 
 - **perfiles**: extiende `auth.users` de Supabase (1:1 por `id`). `rol` define el tipo de usuario. `aprobado` solo es relevante para `rol = entrenador` (RF-01 / UC-21). `activo = false` = soft delete (UC-22/UC-23).
-- **clientes**: se crea cuando alguien con `rol = cliente` termina su autorregistro. `entrenador_id` queda `null` hasta que la entrenadora lo "vincula" completando objetivo/info física (UC-09). Antes de vincularse, el cliente puede loguearse pero no tiene rutina ni datos operativos.
+- **clientes**: se crea cuando alguien con `rol = cliente` termina su autorregistro y elige a su entrenador en una card durante el alta (RF-01) — `entrenador_id` queda definido desde ese momento, nunca en `null`. `objetivo` / `info_fisica` / `observaciones` sí quedan vacíos hasta que la entrenadora los completa (UC-09) desde el detalle de cliente.
 - **ejercicios**: sin CRUD de usuario (RF-03). Se carga por migración/SQL directo.
 - **rutinas / rutina_ejercicios**: la rutina es la plantilla; `rutina_ejercicios` es la tabla intermedia con los parámetros por ejercicio (orden, series, reps, descanso, peso sugerido).
 - **asignaciones_rutina**: el corazón del RF-05. Cada asignación de una rutina a un cliente es una fila nueva (nunca se pisa). Solo una fila por cliente puede tener `estado = 'activa'` a la vez — se garantiza con un índice único parcial (`WHERE estado = 'activa'`). Un job/trigger programado activa las asignaciones cuya `fecha_inicio` llegó y cierra (`fecha_fin`, `estado = 'finalizada'`) la que estaba activa.
