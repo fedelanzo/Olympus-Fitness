@@ -175,7 +175,33 @@ Todos privados salvo `ejercicios` y `landing-*` (necesitan lectura pública para
 
 ## 7. Próximos pasos sugeridos
 
-1. Construir las pantallas que faltan por completo (prospectos, contacto en landing, carga de progreso, CRUD de contenido público, duplicar rutina, asignar rutina persistente, editar objetivo/info física del cliente — checklist en `prd.md §9`) antes o en paralelo, porque hoy no hay nada de front para conectar ahí.
-2. Crear el proyecto en Supabase, aplicar `modelo-datos.md` + los deltas de la Sección 3 como migraciones en `supabase/migrations/`.
-3. Configurar Storage (Sección 4) y las políticas de RLS (Sección 3.3).
-4. Conectar `src/lib/supabase.ts` (ya existe el cliente, falta usarlo) reemplazando, pantalla por pantalla, el `useOlympus`/mock por queries reales — usar la tabla de la Sección 6 como checklist de avance.
+1. ~~Escribir el schema (tablas, RLS, Storage) como migraciones.~~ **Hecho (2026-08-10)** — ver `supabase/migrations/` y §8 más abajo.
+2. Crear el proyecto en supabase.com, vincularlo (`npx supabase link --project-ref <ref>`) y aplicar las migraciones (`npx supabase db push`).
+3. Cargar `.env.local` con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` del proyecto (Project Settings → API en el dashboard).
+4. Habilitar `pg_cron` en el dashboard (Database → Extensions) y programar el job que activa `asignaciones_rutina` programadas (Sección 5) — no quedó en las migraciones porque depende del proyecto ya creado.
+5. Construir las pantallas que faltan por completo (prospectos, contacto en landing, carga de progreso, CRUD de contenido público, duplicar rutina, asignar rutina persistente, editar objetivo/info física del cliente — checklist en `prd.md §9`).
+6. Conectar `src/lib/supabase.ts` (ya existe el cliente, falta usarlo) reemplazando, pantalla por pantalla, el `useOlympus`/mock por queries reales — usar la tabla de la Sección 6 como checklist de avance.
+
+---
+
+## 8. Migraciones ya escritas (`supabase/migrations/`)
+
+No se pudieron probar contra un Postgres real en esta sesión (sin Docker disponible para `supabase start`) — sí se revisaron a mano y se validó que no falten/sobren paréntesis. Correr `npx supabase db push` (o `supabase start` si instalás Docker Desktop) va a mostrar cualquier error real de sintaxis o de referencias antes de que importe.
+
+| Archivo | Contenido |
+|---|---|
+| `..._perfiles_y_auth.sql` | `perfiles`, función `rol_actual()` (evita recursión en RLS), trigger que crea el perfil al registrarse en Supabase Auth |
+| `..._clientes.sql` | `clientes` |
+| `..._ejercicios_y_rutinas.sql` | `ejercicios`, `rutinas`, `rutina_ejercicios` (con `intensidad`), `asignaciones_rutina` (con el índice único parcial de "una activa por cliente") |
+| `..._entrenamiento_y_progreso.sql` | `entrenamientos_registrados`, `progreso_corporal`, `progreso_fotos`, `progreso_ejercicio` |
+| `..._pagos.sql` | `pagos` (con `monto`/`medio_pago`/`fecha_vencimiento`) |
+| `..._prospectos_y_landing.sql` | `prospectos`, `landing_perfil` (con `titulo`), `landing_testimonios`, `landing_galeria`, `landing_servicios` |
+| `..._turnos.sql` | `disponibilidad_entrenador`, `turnos` (con el índice único parcial que evita doble reserva) |
+| `..._rls_policies.sql` | Todas las políticas de la tabla de la Sección 3.3 |
+| `..._storage.sql` | Los 5 buckets de la Sección 4 + sus políticas |
+
+Decisiones de detalle tomadas al escribir el SQL (no estaban explícitas en las secciones anteriores):
+
+- `progreso_ejercicio` terminó con `peso_utilizado`, `repeticiones`, `series` y `comentario` como **texto**, no numérico — en todo el proyecto el peso/reps se muestran como texto libre (`"40kg"`, `"10"`, `"45 seg"`, ver `Ejercicio.peso`/`reps` en `src/lib/data.ts`), nunca como número puro.
+- `ejercicios` sumó `creado_por uuid references perfiles(id)` (nullable) para poder distinguir los datos semilla de los que dé de alta la entrenadora vía RF-03.
+- El formulario de contacto de la landing (RF-10/UC-02) necesita que un visitante **sin cuenta** pueda insertar en `prospectos` — se agregó una policy de insert para el rol `anon`, separada de la policy de CRUD de la entrenadora.
