@@ -2,57 +2,33 @@
 
 Este documento es el resultado de estudiar **todo** el front ya construido (`src/`) contra `prd.md`, `casos-de-uso.md` y `modelo-datos.md`, pantalla por pantalla, para dejar asentado exactamente qué tiene que hacer el backend y cómo armarlo en Supabase. No reemplaza a `modelo-datos.md` (que sigue siendo la referencia del ER original) — lo **completa y corrige** con lo que apareció al mirar el código real.
 
-**Cómo leer esto:** la Sección 1 son decisiones que hay que tomar antes de escribir una sola migración — sin eso, cualquier schema que arme va a quedar mal. El resto (2 a 7) es el plan de implementación una vez resueltas esas decisiones.
+**Cómo leer esto:** la Sección 1 son las decisiones de producto que aparecieron al comparar el front real contra el PRD — ya están **tomadas** (2026-08-10, ver `prd.md`) y el resto del documento (2 a 7) está armado en base a ellas.
 
 ---
 
-## 1. Discrepancias que hay que resolver antes de armar el schema
+## 1. Decisiones tomadas (2026-08-10)
 
-Al comparar el front real contra el PRD y `modelo-datos.md` aparecieron contradicciones. Ninguna es un bug de código — son decisiones de producto que quedaron sin cerrar.
+Al comparar el front real contra el PRD y `modelo-datos.md` aparecieron contradicciones. Ninguna era un bug de código — eran decisiones de producto sin cerrar. Estas ya se resolvieron; el detalle completo de cada una quedó en `prd.md` (RF-12, RF-03 revertido, y §9 "Estado de implementación").
 
-### 1.1 Turnos: el PRD dice que NO va, pero ya está construido
+### 1.1 Turnos entra al MVP — el PRD se actualizó
 
-`prd.md` §6 dice explícitamente, en "Funcionalidades fuera del alcance del MVP": **"Agenda de turnos. Reservas online."** Sin embargo hoy existe una vista completa `/app/turnos` (cliente) + "Definir disponibilidad" (entrenador) con reserva, cancelación y todo — construida en esta misma sesión, a pedido tuyo.
+`prd.md` §6 marcaba "Agenda de turnos. Reservas online." como fuera de alcance, pero ya existía una vista completa (`/app/turnos` + "Definir disponibilidad" del entrenador) construida a pedido tuyo. **Decisión: el front manda.** Se agregó `RF-12 Gestión de turnos` a `prd.md` y se sacó la exclusión de §6. La Sección 3.2 de este documento ya asume que turnos tiene tablas reales.
 
-**Hay que decidir:** ¿el PRD quedó desactualizado y turnos entra al MVP igual (y hay que armarle tablas reales), o se mantiene fuera de alcance y esta vista queda como mock permanente / se saca del front? Este documento asume que **sí querés que persista** (por eso está en la Sección 3), pero convendría actualizar `prd.md` para que no diga lo contrario.
+### 1.2 Disponibilidad del entrenador y turnos del cliente quedan vinculados
 
-### 1.2 Disponibilidad del entrenador vs. horarios que ve el cliente: son dos datos distintos que no se hablan
+Existían dos modelos de "disponibilidad" desconectados: el panel del entrenador (semanal recurrente, por día de la semana) y lo que leía la vista de turnos del cliente (por fecha específica, objeto suelto en `lib/data.ts`). **Decisión: se vinculan usando el modelo semanal recurrente como única fuente de verdad** — para saber si una fecha tiene cupo se cruza su día de la semana contra `disponibilidad_entrenador` y se restan las franjas ya tomadas en `turnos` para esa fecha exacta (detalle en 3.2). El objeto `turnosDisponibilidad` de `lib/data.ts` deja de ser la fuente y pasa a ser derivado.
 
-- El panel del entrenador ("Definir disponibilidad", `src/components/entrenador/panel-disponibilidad.tsx`) guarda disponibilidad **semanal recurrente**: día de la semana (Lunes, Martes...) + lista de franjas de media hora. Vive en el store como `DiaDisponibilidad { dia, horarios[] }`.
-- La vista de turnos del cliente (`/app/turnos`) lee `turnosDisponibilidad` de `src/lib/data.ts`, que es un objeto **por fecha calendario específica** (`"2026-08-10": ["09:00", "10:30"]`), no por día de la semana.
+### 1.3 Biblioteca de ejercicios: el CRUD de la entrenadora queda
 
-Son dos formas de modelar "disponibilidad" completamente distintas y **hoy no están conectadas entre sí** — lo que la entrenadora define en un panel no afecta lo que el cliente ve en el otro. Hay que elegir una:
+`prd.md` RF-03 prohibía CRUD de usuario; el front ya tenía el formulario completo de alta. **Decisión: el CRUD queda** (RF-03 se actualizó en `prd.md` para reflejarlo). La Sección 3.3 le da RLS de escritura al entrenador sobre `ejercicios`.
 
-- **(A) Recurrente semanal** (lo que ya arma el panel del entrenador): se guarda el patrón semanal y, para saber si un día específico tiene cupo, se calcula al vuelo (día de la semana de esa fecha → ¿tiene franjas definidas? → ¿alguna ya está tomada por un turno existente?). Un solo lugar de verdad, pero hay que programar esa lógica de "expandir" el patrón a fechas concretas.
-- **(B) Por fecha específica** (lo que ya lee la vista de turnos): la entrenadora tendría que ir agregando disponibilidad fecha por fecha, no por patrón semanal — más simple de consultar, pero el panel de disponibilidad actual (que es por día de semana) dejaría de tener sentido tal como está armado y habría que rehacerlo.
+### 1.4 Registro de entrenamiento: se mantienen los dos flujos, cada uno a su tabla
 
-**Recomendación:** (A), porque ya es el modelo que arma la UI del entrenador y es el que un entrenador real esperaría usar ("los martes y jueves de 9 a 12"). La Sección 3.2 está armada asumiendo (A).
+`/app/rutina` (registro por-ejercicio) y `/app/rutina/registrar` (registro de sesión completa) son dos RF distintos del PRD (RF-08 y RF-07 respectivamente), no un duplicado a unificar. **Decisión: quedan separados** — RF-07 → `entrenamientos_registrados`, RF-08 → `progreso_ejercicio` (Sección 3.1). Pendiente de **front**: `/app/rutina/registrar` no llama a nada todavía (ver `prd.md` §9).
 
-### 1.3 Biblioteca de ejercicios: el PRD dice "sin CRUD de usuario", el front tiene un formulario completo
+### 1.5 Pantallas que faltan por completo
 
-`prd.md` RF-03 es tajante: *"No tendrán un CRUD accesible para usuarios [...] La incorporación o modificación de ejercicios será realizada directamente mediante código o base de datos por el desarrollador."* Pero `/app/ejercicios` (entrenador) tiene un botón "+" con formulario completo (nombre, grupo muscular + alta de grupo nuevo, link de video, descripción, dropzone de imagen/gif) que llama a `agregarEjercicio`.
-
-**Hay que decidir:** si el CRUD de ejercicios por parte de la entrenadora queda (parece más útil que la restricción original del PRD) o si se saca del front y vuelve a ser "solo por SQL/migración". Este documento asume que **queda** (Sección 3.3 le da RLS de escritura al entrenador), porque sacar una funcionalidad ya construida sin que lo pidas explícitamente no correspondía.
-
-### 1.4 Registro de entrenamiento: hay dos flujos que se pisan
-
-- En `/app/rutina`, cada card de ejercicio tiene su propio "Registrar este ejercicio" (peso/reps/series/comentario) → hoy vive en `guardarRegistro` del store, por ejercicio.
-- Aparte, `/app/rutina/registrar` es una pantalla completa separada ("Registrar entrenamiento") con reps/peso por ejercicio + "¿Cómo te sentiste?" (fácil/normal/difícil) + notas generales — pero **no está conectada a nada**: el botón "Guardar entrenamiento" solo muestra un toast y vuelve atrás, no llama ninguna función del store.
-
-Esto corresponde a dos RF distintos del PRD que terminaron mezclados en la UI: RF-07 ("marcar entrenamiento completado", a nivel de **sesión completa**, con fecha y observaciones → tabla `entrenamientos_registrados`) y RF-08 ("peso utilizado en ejercicios" → tabla `progreso_ejercicio`, a nivel de **cada ejercicio**).
-
-**Hay que decidir:** si querés mantener las dos pantallas (una marca la sesión como hecha, la otra registra peso por ejercicio — son cosas distintas y está bien que sean dos flujos) o si es redundante y conviene unificarlas en una sola experiencia. Este documento asume que se mantienen separadas, mapeando cada una a su tabla correspondiente (Sección 3.1).
-
-### 1.5 Cosas que la UI ya "promete" pero todavía no tienen ninguna pantalla real
-
-- **Prospectos** (RF-10/UC-18): la tabla `prospectos` ya está en `modelo-datos.md`, pero no existe `/app/prospectos` en el front, y la landing pública (`src/app/page.tsx`) tampoco tiene el formulario de contacto que los generaría (UC-02). Falta construir ambos lados antes de que esta tabla tenga sentido.
-- **Progreso — registrar, no solo ver**: `/app/progreso` (cliente) hoy es de **solo lectura**: muestra un gráfico de peso corporal y de asistencia, pero ambos salen de arrays fijos en el mock (`clienteDemo.pesoHist`/`asistHist`) — no hay ningún formulario para cargar un peso nuevo. Los dos placeholders de "foto antes/después" tampoco abren ningún selector de archivo. RF-08 pide que el cliente pueda *registrar* peso corporal y fotos, no solo verlos — falta esa UI.
-- **Contenido público — CRUD real**: `/app/contenido` (entrenador) deja editar el perfil público (nombre/título/bio, con un botón "Cambiar foto" que no abre selector), pero **testimonios y servicios se muestran fijos, sin poder agregarlos/editarlos/borrarlos**; la galería tiene un botón "+" que solo tira un toast, no sube nada.
-- **Duplicar rutina** (UC-14, listado en `casos-de-uso.md`): no hay botón de duplicar en `/app/rutinas`, solo Editar/Asignar/Eliminar.
-- **Asignar rutina no persiste nada**: el botón "Confirmar asignación" en `/app/rutinas/[id]/asignar` solo muestra un toast y navega — ni siquiera en el store local se agrega el cliente a `rutina.asignados`.
-- **Editar cliente (objetivo/info física/observaciones)**: `ESTRUCTURA.md` (vista 11) describe que la entrenadora completa objetivo/info física/observaciones desde el detalle del cliente, pero la ficha expandible de `ClienteCard` (`/app/clientes`) no tiene ningún campo editable de eso — solo muestra rutina activa, próximas rutinas, pago/deuda/historial y "dar de baja". Ese formulario de edición no está construido.
-
-Ninguno de estos bloquea armar el schema (las tablas ya están pensadas), pero si el objetivo es "backend listo para que el front funcione de punta a punta", **estas pantallas hay que construirlas primero** — el backend no tiene nada que conectar todavía del lado de esas funcionalidades.
+Prospectos, carga de progreso (peso/fotos), CRUD de testimonios/servicios/galería, duplicar rutina, persistencia real de "asignar rutina", y edición de objetivo/info física del cliente — ninguna tiene UI funcional hoy. La clasificación de cada una (qué corresponde a front y qué a back) vive en `prd.md §9`, para no duplicarla en dos documentos. Ninguna bloquea armar el schema — las tablas ya están pensadas — pero si el objetivo es un backend que el front realmente use de punta a punta, esas pantallas hay que construirlas primero.
 
 ---
 
@@ -199,8 +175,7 @@ Todos privados salvo `ejercicios` y `landing-*` (necesitan lectura pública para
 
 ## 7. Próximos pasos sugeridos
 
-1. Decidir las 4 discrepancias de la Sección 1 (especialmente 1.1 y 1.2 — afectan el schema).
+1. Construir las pantallas que faltan por completo (prospectos, contacto en landing, carga de progreso, CRUD de contenido público, duplicar rutina, asignar rutina persistente, editar objetivo/info física del cliente — checklist en `prd.md §9`) antes o en paralelo, porque hoy no hay nada de front para conectar ahí.
 2. Crear el proyecto en Supabase, aplicar `modelo-datos.md` + los deltas de la Sección 3 como migraciones en `supabase/migrations/`.
 3. Configurar Storage (Sección 4) y las políticas de RLS (Sección 3.3).
 4. Conectar `src/lib/supabase.ts` (ya existe el cliente, falta usarlo) reemplazando, pantalla por pantalla, el `useOlympus`/mock por queries reales — usar la tabla de la Sección 6 como checklist de avance.
-5. Construir las pantallas que faltan por completo (prospectos, contacto en landing, carga de progreso, CRUD de contenido público) antes o en paralelo, porque hoy no hay nada de front para conectar ahí.

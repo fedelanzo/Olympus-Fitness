@@ -23,6 +23,7 @@ flowchart LR
     UC08([Registrar progreso])
     UC09([Gestionar clientes])
     UC10([Consultar biblioteca de ejercicios])
+    UC10b([Agregar ejercicio a la biblioteca])
     UC11([Crear rutina])
     UC12([Editar rutina])
     UC13([Eliminar rutina])
@@ -37,6 +38,9 @@ flowchart LR
     UC21([Aprobar entrenador])
     UC22([Dar de baja entrenador])
     UC23([Dar de baja cliente])
+    UC24([Definir disponibilidad semanal de turnos])
+    UC25([Reservar turno])
+    UC26([Cancelar turno])
   end
 
   Visitante --> UC01
@@ -48,10 +52,13 @@ flowchart LR
   Cliente --> UC06
   Cliente --> UC07
   Cliente --> UC08
+  Cliente --> UC25
+  Cliente --> UC26
 
   Entrenador --> UC04
   Entrenador --> UC09
   Entrenador --> UC10
+  Entrenador --> UC10b
   Entrenador --> UC11
   Entrenador --> UC12
   Entrenador --> UC13
@@ -62,12 +69,14 @@ flowchart LR
   Entrenador --> UC18
   Entrenador --> UC19
   Entrenador --> UC20
+  Entrenador --> UC24
 
   Admin --> UC21
   Admin --> UC22
   Admin --> UC23
 
   UC16 -.dispara.-> UC16b
+  UC24 -.habilita.-> UC25
 ```
 
 > `UC16b` no lo ejecuta ningún actor humano: corre cuando llega la `fecha_inicio` de una rutina asignada (cron / trigger en Supabase). Se incluye porque afecta el modelo de datos (RF-05).
@@ -88,6 +97,7 @@ flowchart LR
 | UC-08 | Cliente | RF-08 | Registrar progreso (peso, fotos, observaciones) |
 | UC-09 | Entrenador | RF-02 | Gestionar clientes (alta/edición/baja) |
 | UC-10 | Entrenador | RF-03 | Consultar biblioteca de ejercicios |
+| UC-10b | Entrenador | RF-03 | Agregar ejercicio a la biblioteca |
 | UC-11 | Entrenador | RF-04 | Crear rutina |
 | UC-12 | Entrenador | RF-04 | Editar rutina |
 | UC-13 | Entrenador | RF-04 | Eliminar rutina |
@@ -102,6 +112,9 @@ flowchart LR
 | UC-21 | Administrador | RF-01 | Aprobar entrenador |
 | UC-22 | Administrador | RF-01 | Dar de baja entrenador (soft delete) |
 | UC-23 | Administrador | RF-01 | Dar de baja cliente (soft delete) |
+| UC-24 | Entrenador | RF-12 | Definir disponibilidad semanal de turnos |
+| UC-25 | Cliente | RF-12 | Reservar turno |
+| UC-26 | Cliente | RF-12 | Cancelar turno |
 
 ---
 
@@ -119,7 +132,7 @@ flowchart LR
 3. Desactivar cliente = soft delete (`activo = false`), no borrado físico.
 
 ### UC-11 / UC-15 / UC-16 — Rutinas
-1. El entrenador arma una rutina seleccionando ejercicios de la biblioteca (RF-03, sin CRUD de usuario).
+1. El entrenador arma una rutina seleccionando ejercicios de la biblioteca (RF-03; el entrenador también puede agregar ejercicios nuevos a esa biblioteca, UC-10b).
 2. Por cada ejercicio en la rutina define: orden, series, repeticiones, descanso, peso sugerido, observaciones → esto es una tabla intermedia `rutina_ejercicios` (rutina × ejercicio con esos atributos).
 3. Al asignar la rutina a un cliente, se define `fecha_inicio`.
 4. Regla de negocio (RF-05): un cliente tiene **una sola rutina activa** a la vez. Cuando llega `fecha_inicio` de una nueva asignación, el sistema desactiva la anterior y activa la nueva.
@@ -137,6 +150,13 @@ flowchart LR
 ### UC-21 / UC-22 / UC-23 — Administración
 1. El administrador ve una lista de entrenadores en estado `pendiente` y los aprueba (`aprobado = true`) o no.
 2. Baja de entrenador/cliente = soft delete (`activo = false`), preserva histórico para integridad referencial de rutinas/pagos/prospectos ya generados.
+
+### UC-24 / UC-25 / UC-26 — Turnos
+1. El entrenador define su disponibilidad como un patrón **semanal recurrente**: día de la semana + franjas de media hora (no fechas puntuales) — tabla `disponibilidad_entrenador`.
+2. El cliente ve un calendario mensual; un día tiene franjas disponibles si su día de la semana está en la disponibilidad del entrenador **y** todavía quedan franjas de ese día sin reservar por otro cliente en esa fecha exacta.
+3. Reservar (UC-25) crea una fila en `turnos` (`cliente_id`, `entrenador_id`, `fecha`, `hora`, `estado = 'confirmado'`). Un `unique(entrenador_id, fecha, hora)` evita que dos clientes reserven el mismo horario.
+4. Cancelar (UC-26) pasa ese turno a `estado = 'cancelado'` (no se borra, para conservar histórico) y libera la franja para esa fecha.
+5. Un turno es independiente de las rutinas y los pagos — no dispara ni depende de ningún otro flujo.
 
 ---
 
