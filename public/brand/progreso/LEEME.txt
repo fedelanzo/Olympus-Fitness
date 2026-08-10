@@ -1,0 +1,16 @@
+Etapas del guerrero para la barra de progreso del cliente.
+
+Estos etapa-1..6.png son los archivos que usa la app: oro sobre transparente,
+listos para el fondo oscuro. NO se editan a mano.
+
+Se generan desde los originales de assets-fuente/progreso/ con:
+
+    node scripts/convertir-etapas.js
+
+Orden de avance:
+  etapa-1  0-19 %    encorvado
+  etapa-2  20-39 %   parado con sobrepeso
+  etapa-3  40-59 %   en forma, con toga
+  etapa-4  60-79 %   soldado con lanza y escudo
+  etapa-5  80-99 %   espartano completo
+  etapa-6  100 %     forma final

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Utilidades de Node que se corren a mano, no forman parte del bundle.
+    "scripts/**",
   ]),
 ]);
 

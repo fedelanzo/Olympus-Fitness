@@ -1,26 +1,378 @@
 @import "tailwindcss";
 
+/* =========================================================
+   Olympus Fitness — design tokens
+   Fuente: Front Design/design_handoff_olympus_fitness
+   ========================================================= */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Base */
+  --bg: #050505;
+  --bg-deep: #0a0a0a;
+  --fg: rgba(255, 255, 255, 0.92);
+  --fg-muted: rgba(255, 255, 255, 0.55);
+  --fg-dim: rgba(255, 255, 255, 0.45);
+  --fg-faint: rgba(255, 255, 255, 0.32);
+
+  /* Acentos */
+  --gold: #d4af37;
+  --gold-soft: #f5e3a8;
+  --gold-bright: #eab308;
+  --violet: #9333ea;
+  --violet-deep: #6d28d9;
+  --green: #059669;
+  --green-bright: #10b981;
+  --green-vivid: #22e58a;
+  --red: #dc2626;
+  --red-soft: #f87171;
+  --orange: #f59e0b;
+
+  /* Glass (preset "estandar" del handoff) */
+  --glass-bg: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.09),
+    rgba(255, 255, 255, 0.025)
+  );
+  --glass-blur: blur(28px) saturate(1.5);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 14px 42px rgba(0, 0, 0, 0.5),
+    0 26px 60px rgba(109, 40, 217, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
+  /* Glass suave — cards internas */
+  --glass-soft-bg: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.05),
+    rgba(255, 255, 255, 0.015)
+  );
+  --glass-soft-blur: blur(16px) saturate(1.3);
+  --glass-soft-border: 1px solid rgba(255, 255, 255, 0.1);
+
+  /* Botón iOS glass dorado */
+  --ios-bg: linear-gradient(
+    180deg,
+    rgba(212, 175, 55, 0.38),
+    rgba(212, 175, 55, 0.14)
+  );
+  --ios-text: #f5e3a8;
+  --ios-border: rgba(255, 223, 140, 0.5);
+  --ios-blur: blur(18px) saturate(1.6);
+  --ios-shadow: 0 1px 0 rgba(255, 255, 255, 0.4) inset,
+    0 -2px 8px rgba(0, 0, 0, 0.35) inset, 0 18px 40px rgba(212, 175, 55, 0.3),
+    0 6px 14px rgba(0, 0, 0, 0.4);
+
+  /* Radios */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-pill: 100px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-gold: var(--gold);
+  --color-violet: var(--violet);
+  --color-green: var(--green);
+  --color-red: var(--red);
+  --color-orange: var(--orange);
+  --font-sans: var(--font-poppins);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-poppins), "Poppins", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.35);
+  border-radius: 3px;
+}
+
+a {
+  color: var(--gold);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--orange);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--fg-faint);
+}
+
+input,
+textarea,
+select,
+button {
+  outline: none;
+  font-family: inherit;
+}
+
+select option {
+  background: #131313;
+  color: #fff;
+}
+
+/* Oculta el scrollbar en carruseles horizontales */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* =========================================================
+   Superficies
+   ========================================================= */
+
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-soft {
+  background: var(--glass-soft-bg);
+  backdrop-filter: var(--glass-soft-blur);
+  -webkit-backdrop-filter: var(--glass-soft-blur);
+  border: var(--glass-soft-border);
+}
+
+/* Bisel 3D fuerte — cards "+" del editor, barra de progreso */
+.bevel {
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -10px 20px rgba(0, 0, 0, 0.18), 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+/* =========================================================
+   Controles
+   ========================================================= */
+
+.btn-ios {
+  background: var(--ios-bg);
+  color: var(--ios-text);
+  border: 1px solid var(--ios-border);
+  border-radius: var(--r-pill);
+  backdrop-filter: var(--ios-blur);
+  -webkit-backdrop-filter: var(--ios-blur);
+  box-shadow: var(--ios-shadow);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+.btn-ios:hover {
+  filter: brightness(1.08);
+}
+.btn-ios:active {
+  transform: scale(0.985);
+}
+
+.btn-violet {
+  background: linear-gradient(
+    180deg,
+    rgba(147, 51, 234, 0.42),
+    rgba(109, 40, 217, 0.18)
+  );
+  color: #e9d5ff;
+  border: 1px solid rgba(196, 159, 255, 0.5);
+  border-radius: var(--r-pill);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset,
+    0 -2px 8px rgba(0, 0, 0, 0.35) inset, 0 18px 40px rgba(109, 40, 217, 0.3);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  color: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-danger {
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--red-soft);
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  border-radius: var(--r-pill);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Input dorado (acceso) */
+.field-gold {
+  width: 100%;
+  padding: 13px 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(212, 175, 55, 0.08),
+    rgba(255, 255, 255, 0.03)
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 175, 55, 0.2);
+  border-radius: 12px;
+  color: #fff;
+  font-size: 14px;
+}
+
+/* Input neutro */
+.field {
+  width: 100%;
+  padding: 13px 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: #fff;
+  font-size: 14px;
+}
+.field:focus,
+.field-gold:focus {
+  border-color: rgba(212, 175, 55, 0.5);
+}
+
+.field-sm {
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 9px;
+  color: #fff;
+  font-size: 12.5px;
+  width: 100%;
+}
+
+.label-xs {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.45);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+/* =========================================================
+   Animaciones
+   ========================================================= */
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes glowPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+@keyframes floatY {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-18px);
+  }
+}
+@keyframes floatY2 {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(14px);
+  }
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+/* La barra de progreso se llena sola al entrar, sin pasar por estado de React. */
+@keyframes llenarBarra {
+  from {
+    width: 0%;
+  }
+  to {
+    width: var(--pct);
+  }
+}
+
+@keyframes slideUpPanel {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-fade-up {
+  animation: fadeUp 0.5s ease;
+}
+.anim-float {
+  animation: floatY 9s ease-in-out infinite;
+}
+.anim-float-2 {
+  animation: floatY2 11s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-fade-up,
+  .anim-float,
+  .anim-float-2 {
+    animation: none;
+  }
+
+  /* El texto de la rueda queda siempre legible, sin desplazamiento. */
+  .ruleta {
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+
+  .barra-progreso {
+    animation: none !important;
+    width: var(--pct) !important;
+  }
 }
