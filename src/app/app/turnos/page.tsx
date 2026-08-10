@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   GlassCard,
   ModalCard,
@@ -24,15 +24,27 @@ export default function TurnosPage() {
   const [offsetMes, setOffsetMes] = useState(0);
   const [diaElegido, setDiaElegido] = useState<string | null>(null);
   const [franjaElegida, setFranjaElegida] = useState<string | null>(null);
+  const [turnoConfirmado, setTurnoConfirmado] = useState<{ fecha: string; hora: string } | null>(
+    null,
+  );
 
   const hoy = parseISO(DEMO_TODAY);
-  const ref = new Date(hoy.getFullYear(), hoy.getMonth() + offsetMes, 1);
-  const celdas = grillaMes(ref.getFullYear(), ref.getMonth());
+  const refActual = new Date(hoy.getFullYear(), hoy.getMonth() + offsetMes, 1);
+  const refSiguiente = new Date(hoy.getFullYear(), hoy.getMonth() + offsetMes + 1, 1);
+  const esDiaConfirmado = turnoConfirmado?.fecha === diaElegido;
 
   const confirmar = () => {
+    if (!diaElegido || !franjaElegida) return;
+    setTurnoConfirmado({ fecha: diaElegido, hora: franjaElegida });
     showToast("Turno reservado");
     setDiaElegido(null);
     setFranjaElegida(null);
+  };
+
+  const cancelarTurno = () => {
+    setTurnoConfirmado(null);
+    showToast("Turno cancelado");
+    setDiaElegido(null);
   };
 
   const etiquetaDia = (() => {
@@ -41,33 +53,19 @@ export default function TurnosPage() {
     return `${DIAS_LARGOS[d.getDay()]} ${d.getDate()} de ${MESES_LARGOS[d.getMonth()]}`;
   })();
 
-  return (
-    <div className="min-h-screen px-5 pb-[120px] pt-6">
-      <div className="mb-5 pr-24">
-        <ScreenTitle>Mis turnos</ScreenTitle>
-      </div>
+  const elegirDia = (iso: string) => {
+    setDiaElegido(iso);
+    setFranjaElegida(null);
+  };
 
+  const renderMes = (ref: Date, navIzq: ReactNode, navDer: ReactNode) => {
+    const celdas = grillaMes(ref.getFullYear(), ref.getMonth());
+    return (
       <GlassCard radius={20} padding={18} className="mb-[18px]">
         <div className="mb-4 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setOffsetMes((o) => o - 1)}
-            className="cursor-pointer px-2.5 py-1 text-base"
-            style={{ color: "rgba(255,255,255,0.5)" }}
-            aria-label="Mes anterior"
-          >
-            ‹
-          </button>
+          {navIzq ?? <div className="w-[26px]" />}
           <div className="text-[14.5px] font-bold">{fmtMesAnio(ref)}</div>
-          <button
-            type="button"
-            onClick={() => setOffsetMes((o) => o + 1)}
-            className="cursor-pointer px-2.5 py-1 text-base"
-            style={{ color: "rgba(255,255,255,0.5)" }}
-            aria-label="Mes siguiente"
-          >
-            ›
-          </button>
+          {navDer ?? <div className="w-[26px]" />}
         </div>
 
         <div className="mb-2 grid grid-cols-7 gap-1.5">
@@ -87,26 +85,28 @@ export default function TurnosPage() {
             if (c.blank) return <div key={c.key} />;
             const disponible = Boolean(turnosDisponibilidad[c.iso]);
             const seleccionado = diaElegido === c.iso;
+            const confirmado = turnoConfirmado?.fecha === c.iso;
             return (
               <button
                 key={c.key}
                 type="button"
                 disabled={!disponible}
-                onClick={() => {
-                  setDiaElegido(c.iso);
-                  setFranjaElegida(null);
-                }}
+                onClick={() => elegirDia(c.iso)}
                 className="flex aspect-square items-center justify-center rounded-[10px] text-[12.5px] font-semibold"
                 style={{
-                  background: seleccionado
-                    ? "linear-gradient(135deg,rgba(212,175,55,0.35),rgba(212,175,55,0.15))"
+                  background: confirmado
+                    ? "linear-gradient(135deg,rgba(5,150,105,0.4),rgba(5,150,105,0.18))"
+                    : seleccionado
+                      ? "linear-gradient(135deg,rgba(212,175,55,0.35),rgba(212,175,55,0.15))"
+                      : disponible
+                        ? "linear-gradient(135deg,rgba(212,175,55,0.14),rgba(212,175,55,0.04))"
+                        : "rgba(255,255,255,0.03)",
+                  border: confirmado
+                    ? "1px solid rgba(16,185,129,0.6)"
                     : disponible
-                      ? "linear-gradient(135deg,rgba(212,175,55,0.14),rgba(212,175,55,0.04))"
-                      : "rgba(255,255,255,0.03)",
-                  border: disponible
-                    ? "1px solid rgba(212,175,55,0.4)"
-                    : "1px solid rgba(255,255,255,0.06)",
-                  color: disponible ? "var(--gold)" : "rgba(255,255,255,0.3)",
+                      ? "1px solid rgba(212,175,55,0.4)"
+                      : "1px solid rgba(255,255,255,0.06)",
+                  color: confirmado ? "var(--green-bright)" : disponible ? "var(--gold)" : "rgba(255,255,255,0.3)",
                   cursor: disponible ? "pointer" : "default",
                 }}
               >
@@ -115,8 +115,15 @@ export default function TurnosPage() {
             );
           })}
         </div>
+      </GlassCard>
+    );
+  };
 
-        <div className="mt-3.5 flex items-center gap-1.5">
+  return (
+    <div className="min-h-screen px-5 pb-[120px] pt-6">
+      <div className="mb-5 flex items-center justify-between">
+        <ScreenTitle>Mis turnos</ScreenTitle>
+        <div className="flex items-center gap-1.5">
           <span
             className="inline-block h-[9px] w-[9px] rounded-[3px]"
             style={{
@@ -128,7 +135,35 @@ export default function TurnosPage() {
             Días con horarios disponibles
           </span>
         </div>
-      </GlassCard>
+      </div>
+
+      {renderMes(
+        refActual,
+        <button
+          type="button"
+          onClick={() => setOffsetMes((o) => o - 1)}
+          className="cursor-pointer px-2.5 py-1 text-base"
+          style={{ color: "rgba(255,255,255,0.5)" }}
+          aria-label="Mes anterior"
+        >
+          ‹
+        </button>,
+        null,
+      )}
+
+      {renderMes(
+        refSiguiente,
+        null,
+        <button
+          type="button"
+          onClick={() => setOffsetMes((o) => o + 1)}
+          className="cursor-pointer px-2.5 py-1 text-base"
+          style={{ color: "rgba(255,255,255,0.5)" }}
+          aria-label="Mes siguiente"
+        >
+          ›
+        </button>,
+      )}
 
       {diaElegido && (
         <ModalOverlay onClose={() => setDiaElegido(null)}>
@@ -145,37 +180,67 @@ export default function TurnosPage() {
                 ✕
               </button>
             </div>
-            <div className="label-xs mb-2.5 block">Horarios disponibles</div>
-            <div className="mb-[18px] flex flex-wrap gap-2">
-              {(turnosDisponibilidad[diaElegido] ?? []).map((f) => {
-                const activo = franjaElegida === f;
-                return (
+            {esDiaConfirmado && turnoConfirmado ? (
+              <>
+                <div className="label-xs mb-2.5 block">Tu turno confirmado</div>
+                <div
+                  className="mb-[18px] flex items-center justify-between rounded-full px-4 py-2.5"
+                  style={{
+                    background: "rgba(5,150,105,0.16)",
+                    border: "1px solid rgba(16,185,129,0.45)",
+                  }}
+                >
+                  <span className="text-[13.5px] font-semibold" style={{ color: "var(--green-bright)" }}>
+                    {turnoConfirmado.hora}
+                  </span>
                   <button
-                    key={f}
                     type="button"
-                    onClick={() => setFranjaElegida(f)}
-                    className="cursor-pointer rounded-full px-4 py-2.5 text-[13px] font-semibold text-white"
-                    style={{
-                      background: activo
-                        ? "rgba(212,175,55,0.25)"
-                        : "rgba(255,255,255,0.05)",
-                      border: activo
-                        ? "1px solid rgba(212,175,55,0.55)"
-                        : "1px solid rgba(255,255,255,0.12)",
-                    }}
+                    onClick={cancelarTurno}
+                    aria-label="Cancelar turno"
+                    className="cursor-pointer text-base"
+                    style={{ color: "var(--red-soft)" }}
                   >
-                    {f}
+                    ✕
                   </button>
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={confirmar}
-              className="btn-ios w-full p-3.5 text-sm"
-            >
-              Confirmar turno
-            </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="label-xs mb-2.5 block">Horarios disponibles</div>
+                <div className="mb-[18px] flex flex-wrap gap-2">
+                  {(turnosDisponibilidad[diaElegido] ?? []).map((f) => {
+                    const activo = franjaElegida === f;
+                    return (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setFranjaElegida(f)}
+                        className="cursor-pointer rounded-full px-4 py-2.5 text-[13px] font-semibold text-white"
+                        style={{
+                          background: activo
+                            ? "rgba(212,175,55,0.25)"
+                            : "rgba(255,255,255,0.05)",
+                          border: activo
+                            ? "1px solid rgba(212,175,55,0.55)"
+                            : "1px solid rgba(255,255,255,0.12)",
+                        }}
+                      >
+                        {f}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={confirmar}
+                  disabled={!franjaElegida}
+                  className="btn-ios w-full p-3.5 text-sm"
+                  style={{ opacity: franjaElegida ? 1 : 0.5 }}
+                >
+                  Confirmar turno
+                </button>
+              </>
+            )}
           </ModalCard>
         </ModalOverlay>
       )}

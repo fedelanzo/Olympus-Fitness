@@ -78,6 +78,8 @@ export const trainer = {
   titulo: "Entrenadora Personal Certificada",
   bio: "Especialista en fuerza y composición corporal. Más de 8 años ayudando a transformar cuerpos y hábitos con entrenamiento inteligente.",
   certs: ["NASM-CPT", "Nutrición Deportiva Aplicada", "Powerlifting Coach"],
+  /** Formato wa.me: solo dígitos, código de país incluido. */
+  telefonoWhatsapp: "5492616145881",
 };
 
 export const clientes: Cliente[] = [

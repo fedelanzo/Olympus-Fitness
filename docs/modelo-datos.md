@@ -219,3 +219,17 @@ erDiagram
 ## 4. Próximo paso
 
 Con este modelo confirmado, el siguiente paso es crear el proyecto en Supabase y aplicar el esquema (tablas + políticas RLS) como migraciones SQL versionadas en el repo (`supabase/migrations/`).
+
+---
+
+## 5. Pendientes de backend detectados al armar el front (mock-only por ahora)
+
+Todo lo de abajo corre hoy con datos hardcodeados o `useState` local — no persiste entre recargas y no está en este modelo. Anotado para cuando se conecte Supabase.
+
+- **Turnos / disponibilidad (falta modelar por completo):** las vistas "Turnos" (cliente, `src/app/app/turnos/page.tsx`) y "Calendario → Definir disponibilidad" (entrenador) no tienen tabla propia en este ER. Hoy la disponibilidad es el objeto fijo `turnosDisponibilidad` en `src/lib/data.ts`, y el turno confirmado por el cliente vive en un `useState` de la página (se pierde al recargar, no lo ve la entrenadora). Faltaría algo como:
+  - `disponibilidad_entrenador`: `id`, `entrenador_id FK`, `fecha` (o día de semana + franjas), `hora`, `disponible bool`.
+  - `turnos`: `id`, `cliente_id FK`, `entrenador_id FK`, `fecha`, `hora`, `estado` (`confirmado | cancelado`), `created_at`. RLS: cliente lee la disponibilidad de su entrenador y solo sus propios turnos; entrenador lee/gestiona la disponibilidad y ve los turnos que le reservaron.
+- **WhatsApp de la entrenadora (menú de perfil del cliente):** el botón "Escribir a tu entrenadora" en `src/components/nav/bottom-nav.tsx` arma el link `wa.me` con `trainer.telefonoWhatsapp`, hardcodeado en `src/lib/data.ts`. Cuando haya backend, debería leer `landing_perfil.telefono_contacto` de la entrenadora vinculada al cliente (`clientes.entrenador_id`) — la columna ya existe en este modelo, solo falta cablearla.
+- **Cambiar contraseña (mismo menú):** hoy el formulario solo dispara un toast (`showToast`), sin persistencia. Falta wire a `supabase.auth.updateUser({ password })`.
+- **Registro de ejercicio (`/app/rutina`):** `guardarRegistro` en `src/store/olympus-store.tsx` guarda `{ peso, reps, series, comentario }` por ejercicio en memoria. La tabla `progreso_ejercicio` de este modelo solo tiene `peso_utilizado` — falta decidir si se agregan columnas `repeticiones`/`series`/`comentario` a `progreso_ejercicio`, o si reps/series se asumen siempre iguales a `rutina_ejercicios` y solo se guarda el peso + comentario real.
+- **Progreso mensual del Home cliente (barra + figura del guerrero):** `progresoMensual()` en `src/lib/progreso.ts` calcula `completados` con una fórmula pseudo-aleatoria fija (`(d + cliente.id) % 5 !== 0`) en vez de datos reales. Cuando haya backend, `asignados` sale de contar las sesiones esperadas del mes según `asignaciones_rutina` (la rutina activa del cliente) y `completados` de `entrenamientos_registrados` con `fecha_realizacion` dentro del mes en curso — el resto de la lógica (elegir etapa 1-6 según el %, ver `ETAPAS` en el mismo archivo) no cambia.

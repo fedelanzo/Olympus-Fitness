@@ -37,7 +37,7 @@ export function TextoRuleta({
           display: "block",
           transform: activo ? "translateY(0)" : "translateY(115%)",
           opacity: activo ? 1 : 0,
-          transition: `transform 0.55s ${CURVA}, opacity 0.4s ease`,
+          transition: `transform 0.55s ${CURVA}, opacity 0.4s ease, font-size 0.32s ease-out`,
           transitionDelay: activo ? `${retraso}s, ${retraso}s` : "0s, 0s",
           willChange: "transform",
           ...style,

@@ -29,6 +29,8 @@ function Slot({
   slot,
   activo,
   plano,
+  expandido,
+  onToggleExpandir,
   onRegistrar,
 }: {
   ejercicio: Ejercicio;
@@ -37,6 +39,8 @@ function Slot({
   slot: MotionValue<number>;
   activo: boolean;
   plano: boolean;
+  expandido: boolean;
+  onToggleExpandir: () => void;
   onRegistrar: () => void;
 }) {
   // 0 = centrado en la rueda, ±1 = una posición arriba/abajo.
@@ -62,7 +66,13 @@ function Slot({
             : { rotateX, scale, opacity, z, transformStyle: "preserve-3d" }
         }
       >
-        <EjercicioCard ex={ejercicio} activo={activo} onRegistrar={onRegistrar} />
+        <EjercicioCard
+          ex={ejercicio}
+          activo={activo}
+          expandido={expandido}
+          onToggleExpandir={onToggleExpandir}
+          onRegistrar={onRegistrar}
+        />
       </motion.div>
     </div>
   );
@@ -77,9 +87,13 @@ export function RuedaEjercicios({
 }) {
   const contenedor = useRef<HTMLDivElement | null>(null);
   const [indice, setIndice] = useState(0);
+  const [expandidoId, setExpandidoId] = useState<number | null>(null);
   const scroll = useMotionValue(0);
   const slot = useMotionValue(0);
   const sinMovimiento = useReducedMotion();
+
+  // Al pasar a otro ejercicio de la rueda, se colapsa el que haya quedado agrandado.
+  useEffect(() => setExpandidoId(null), [indice]);
 
   const medirSlot = useCallback(
     (el: HTMLDivElement) => {
@@ -128,7 +142,7 @@ export function RuedaEjercicios({
       <div
         ref={asignarRef}
         onScroll={alScrollear}
-        className="no-scrollbar h-full overflow-y-auto"
+        className="no-scrollbar h-full overflow-x-hidden overflow-y-auto"
         style={{
           scrollSnapType: "y mandatory",
           perspective: sinMovimiento ? undefined : 1100,
@@ -145,6 +159,8 @@ export function RuedaEjercicios({
             slot={slot}
             activo={i === indice}
             plano={Boolean(sinMovimiento)}
+            expandido={expandidoId === ex.id}
+            onToggleExpandir={() => setExpandidoId((id) => (id === ex.id ? null : ex.id))}
             onRegistrar={() => onRegistrar(ex)}
           />
         ))}

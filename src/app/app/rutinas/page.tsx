@@ -67,11 +67,11 @@ export default function RutinasPage() {
         </GlassCard>
       ))}
 
-      {/* Botón partido con divisoria diagonal */}
-      <div className="relative mt-1.5 flex rounded-2xl">
+      {/* Dos botones separados, uno en cada extremo */}
+      <div className="mt-1.5 flex items-center justify-between gap-3">
         <Link
           href="/app/ejercicios"
-          className="flex-1 rounded-l-2xl px-2.5 py-4 text-center text-[12.5px] font-bold"
+          className="rounded-2xl px-4 py-3.5 text-center text-[12.5px] font-bold"
           style={{
             background:
               "linear-gradient(135deg,rgba(147,51,234,0.16),rgba(109,40,217,0.06))",
@@ -87,7 +87,7 @@ export default function RutinasPage() {
         <button
           type="button"
           onClick={() => router.push("/app/rutinas/nueva")}
-          className="flex-1 cursor-pointer rounded-r-2xl px-2.5 py-4 text-[12.5px] font-bold"
+          className="cursor-pointer rounded-2xl px-4 py-3.5 text-[12.5px] font-bold"
           style={{
             background:
               "linear-gradient(135deg,rgba(212,175,55,0.2),rgba(212,175,55,0.06))",
@@ -100,11 +100,6 @@ export default function RutinasPage() {
         >
           + Nueva rutina
         </button>
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -bottom-1 -top-1 left-1/2 w-0.5"
-          style={{ background: "rgba(255,255,255,0.2)", transform: "skewX(-14deg)" }}
-        />
       </div>
     </div>
   );

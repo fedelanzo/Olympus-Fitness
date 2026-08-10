@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { RuedaEjercicios } from "@/components/cliente/rueda-ejercicios";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
-import { Avatar, Blob } from "@/components/ui/primitives";
+import { IconRegistro } from "@/components/ui/icons";
+import { Blob } from "@/components/ui/primitives";
 import { ejercicios, type Ejercicio } from "@/lib/data";
 import { clienteDemo, rutinaDemo } from "@/lib/demo";
 import { useOlympus, type RegistroEjercicio } from "@/store/olympus-store";
@@ -46,7 +47,7 @@ export default function ClienteRutinaPage() {
         style={{ top: -80, right: -80 }}
       />
 
-      <header className="relative mb-3 flex flex-shrink-0 items-center justify-between pr-[92px]">
+      <header className="relative mb-3 flex flex-shrink-0 items-center justify-between">
         <div>
           <div className="text-[19px] font-bold">
             Hola, {clienteDemo.nombre.split(" ")[0]}
@@ -55,9 +56,14 @@ export default function ClienteRutinaPage() {
             Jueves, 6 de agosto
           </div>
         </div>
-        <Link href="/app/perfil" aria-label="Mi perfil">
-          <motion.div whileTap={{ scale: 0.94 }}>
-            <Avatar iniciales={clienteDemo.iniciales} size={40} fontSize={13} />
+        <Link href="/app/rutina/registrar" aria-label="Registrar este entrenamiento">
+          <motion.div
+            whileTap={{ scale: 0.94 }}
+            className="glass flex items-center gap-1.5 rounded-full px-3 py-2"
+            style={{ border: "1px solid rgba(212,175,55,0.35)", color: "var(--gold)" }}
+          >
+            <IconRegistro size={14} />
+            <span className="text-[11px] font-semibold">Registrar</span>
           </motion.div>
         </Link>
       </header>
@@ -73,15 +79,6 @@ export default function ClienteRutinaPage() {
       </div>
 
       <RuedaEjercicios ejercicios={lista} onRegistrar={abrir} />
-
-      <motion.div whileTap={{ scale: 0.985 }} className="relative mt-2 flex-shrink-0">
-        <Link
-          href="/app/rutina/registrar"
-          className="btn-ios block w-full p-[13px] text-center text-[14px]"
-        >
-          Registrar este entrenamiento
-        </Link>
-      </motion.div>
 
       <HojaInferior
         abierta={enRegistro !== null}

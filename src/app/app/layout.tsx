@@ -20,7 +20,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <BotonSalir />
+      {/* Para el rol cliente, cerrar sesión vive en el desplegable de perfil del nav inferior. */}
+      {rol !== "cliente" && <BotonSalir />}
       {children}
       {rol === "cliente" ? <ClienteNav /> : <EntrenadorNav />}
     </>
