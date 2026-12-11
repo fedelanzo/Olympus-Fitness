@@ -3,8 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BackLink, GlassCard, ScreenTitle } from "@/components/ui/primitives";
-import { ejercicios } from "@/lib/data";
-import { rutinaDemo } from "@/lib/demo";
 import { useOlympus } from "@/store/olympus-store";
 
 type Sensacion = "facil" | "normal" | "dificil";
@@ -17,16 +15,18 @@ const SENSACIONES: { valor: Sensacion; texto: string; color: string }[] = [
 
 export default function RegistrarEntrenamientoPage() {
   const router = useRouter();
-  const { showToast } = useOlympus();
+  const { rutinaActiva, guardarEntrenamientoCompleto } = useOlympus();
   const [sensacion, setSensacion] = useState<Sensacion | null>(null);
+  const [notas, setNotas] = useState("");
+  const [guardando, setGuardando] = useState(false);
 
-  const lista = rutinaDemo.exIds
-    .map((id) => ejercicios.find((e) => e.id === id))
-    .filter((e): e is (typeof ejercicios)[number] => Boolean(e));
+  const lista = rutinaActiva?.ejercicios ?? [];
 
-  const guardar = () => {
-    showToast("Entrenamiento registrado");
-    router.push("/app/rutina");
+  const guardar = async () => {
+    setGuardando(true);
+    const ok = await guardarEntrenamientoCompleto(notas, sensacion);
+    setGuardando(false);
+    if (ok) router.push("/app/rutina");
   };
 
   return (
@@ -52,6 +52,7 @@ export default function RegistrarEntrenamientoPage() {
                 id={`reps-${ex.id}`}
                 className="field-sm mt-[5px]"
                 placeholder={ex.reps}
+                disabled
               />
             </div>
             <div className="flex-1">
@@ -66,11 +67,18 @@ export default function RegistrarEntrenamientoPage() {
                 id={`peso-${ex.id}`}
                 className="field-sm mt-[5px]"
                 placeholder={ex.peso}
+                disabled
               />
             </div>
           </div>
         </GlassCard>
       ))}
+
+      {lista.length === 0 && (
+        <div className="mb-3 text-[13px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+          No tenés una rutina activa asignada.
+        </div>
+      )}
 
       <div
         className="mb-3.5 mt-5 text-[13px] font-semibold"
@@ -106,14 +114,18 @@ export default function RegistrarEntrenamientoPage() {
         className="field mb-[18px] min-h-[70px] resize-y"
         placeholder="Notas (opcional)"
         aria-label="Notas"
+        value={notas}
+        onChange={(e) => setNotas(e.target.value)}
       />
 
       <button
         type="button"
         onClick={guardar}
+        disabled={guardando || !rutinaActiva}
         className="btn-ios w-full p-[15px] text-[14.5px]"
+        style={{ opacity: guardando || !rutinaActiva ? 0.6 : 1 }}
       >
-        Guardar entrenamiento
+        {guardando ? "Guardando…" : "Guardar entrenamiento"}
       </button>
     </div>
   );

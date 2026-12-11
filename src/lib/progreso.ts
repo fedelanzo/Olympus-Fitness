@@ -1,5 +1,5 @@
-import { DEMO_TODAY, patronesDias, type Cliente } from "./data";
-import { parseISO } from "./fecha";
+import { parseISO, toISO } from "./fecha";
+import { supabase } from "./supabase";
 
 /**
  * Etapas del guerrero. El índice del array es el orden de avance:
@@ -24,6 +24,13 @@ export interface ProgresoMensual {
   etapa: number;
 }
 
+export const PROGRESO_VACIO: ProgresoMensual = {
+  asignados: 0,
+  completados: 0,
+  porcentaje: 0,
+  etapa: 0,
+};
+
 export function etapaSegunPorcentaje(porcentaje: number): number {
   let i = 0;
   for (let e = 0; e < ETAPAS.length; e++) {
@@ -33,40 +40,54 @@ export function etapaSegunPorcentaje(porcentaje: number): number {
 }
 
 /**
- * Progreso del mes en curso: completados sobre asignados.
+ * Progreso del mes en curso: completados sobre asignados, a partir de datos reales.
  *
- * El denominador es el mes entero (no sólo lo que va corrido), así la barra
- * se llena a medida que avanza el mes y sólo llega al 100 % si el cliente
- * cumple con todo.
- *
- * Mientras no haya backend, los entrenamientos salen del mismo patrón mock
- * que usa el calendario de la entrenadora, para que ambas vistas coincidan.
+ * "Asignados" cuenta los días del mes que caen dentro de alguna asignación de
+ * rutina del cliente (fecha_inicio/fecha_fin) y cuyo día de semana está en
+ * `dias_semana` de esa asignación. "Completados" cuenta las filas de
+ * entrenamientos_registrados del cliente dentro del mes (el denominador es el
+ * mes entero, no sólo lo que va corrido, así la barra sólo llega al 100 % si
+ * el cliente cumple con todo el mes).
  */
-export function progresoMensual(
-  cliente: Cliente,
-  indiceCliente: number,
-  hoyISO: string = DEMO_TODAY,
-): ProgresoMensual {
+export async function progresoMensualReal(
+  uid: string,
+  hoyISO: string = toISO(new Date()),
+): Promise<ProgresoMensual> {
   const hoy = parseISO(hoyISO);
-  const dias = patronesDias[indiceCliente % patronesDias.length];
   const anio = hoy.getFullYear();
   const mes = hoy.getMonth();
   const diasEnMes = new Date(anio, mes + 1, 0).getDate();
+  const primerDiaMes = toISO(new Date(anio, mes, 1));
+  const ultimoDiaMes = toISO(new Date(anio, mes, diasEnMes));
+
+  const { data: asignaciones } = await supabase
+    .from("asignaciones_rutina")
+    .select("dias_semana, fecha_inicio, fecha_fin")
+    .eq("cliente_id", uid)
+    .lte("fecha_inicio", ultimoDiaMes)
+    .or(`fecha_fin.is.null,fecha_fin.gte.${primerDiaMes}`);
 
   let asignados = 0;
-  let completados = 0;
-
   for (let d = 1; d <= diasEnMes; d++) {
     const fecha = new Date(anio, mes, d);
-    if (!dias.includes(fecha.getDay())) continue;
-    asignados++;
-    const yaPaso = fecha <= hoy;
-    const registrado = (d + cliente.id) % 5 !== 0;
-    if (yaPaso && registrado) completados++;
+    const cubierto = (asignaciones ?? []).some((a) => {
+      if (fecha < parseISO(a.fecha_inicio)) return false;
+      if (a.fecha_fin && fecha > parseISO(a.fecha_fin)) return false;
+      return (a.dias_semana ?? []).includes(fecha.getDay());
+    });
+    if (cubierto) asignados++;
   }
 
+  const { count } = await supabase
+    .from("entrenamientos_registrados")
+    .select("id", { count: "exact", head: true })
+    .eq("cliente_id", uid)
+    .gte("fecha_realizacion", primerDiaMes)
+    .lte("fecha_realizacion", ultimoDiaMes);
+
+  const completados = count ?? 0;
   const porcentaje = asignados
-    ? Math.round((completados / asignados) * 100)
+    ? Math.min(100, Math.round((completados / asignados) * 100))
     : 0;
 
   return {

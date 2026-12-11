@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BackLink, GlassCard, ScreenTitle } from "@/components/ui/primitives";
 import { servicios, testimonios, trainer } from "@/lib/data";
+import { supabase } from "@/lib/supabase";
 import { useOlympus } from "@/store/olympus-store";
 
 type Tab = "perfil" | "contenido";
@@ -15,6 +16,43 @@ const TRAMA =
 export default function ContenidoPublicoPage() {
   const { showToast } = useOlympus();
   const [tab, setTab] = useState<Tab>("perfil");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [guardandoWhatsapp, setGuardandoWhatsapp] = useState(false);
+
+  const cargarWhatsapp = useCallback(async () => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return;
+    const { data } = await supabase
+      .from("landing_perfil")
+      .select("telefono_contacto")
+      .eq("entrenador_id", session.user.id)
+      .maybeSingle();
+    if (data?.telefono_contacto) setWhatsapp(data.telefono_contacto);
+  }, []);
+
+  useEffect(() => {
+    cargarWhatsapp();
+  }, [cargarWhatsapp]);
+
+  const guardarWhatsapp = async () => {
+    setGuardandoWhatsapp(true);
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session) {
+      const { error } = await supabase
+        .from("landing_perfil")
+        .upsert(
+          { entrenador_id: session.user.id, telefono_contacto: whatsapp.trim() || null },
+          { onConflict: "entrenador_id" },
+        );
+      if (error) showToast("No se pudo guardar el WhatsApp");
+      else showToast("WhatsApp actualizado");
+    }
+    setGuardandoWhatsapp(false);
+  };
 
   return (
     <div className="min-h-screen px-5 pb-[120px] pt-6">
@@ -98,16 +136,30 @@ export default function ContenidoPublicoPage() {
           </label>
           <textarea
             id="perfil-bio"
-            className="field my-1.5 mb-5 min-h-[80px] resize-y"
+            className="field my-1.5 mb-3.5 min-h-[80px] resize-y"
             defaultValue={trainer.bio}
+          />
+
+          <label className="label-xs" htmlFor="perfil-whatsapp">
+            WhatsApp (lo ven tus clientes para escribirte)
+          </label>
+          <input
+            id="perfil-whatsapp"
+            type="tel"
+            placeholder="Solo dígitos, con código de país"
+            className="field my-1.5 mb-5"
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
           />
 
           <button
             type="button"
-            onClick={() => showToast("Perfil guardado")}
+            onClick={guardarWhatsapp}
+            disabled={guardandoWhatsapp}
             className="btn-ios w-full p-3.5 text-sm"
+            style={{ opacity: guardandoWhatsapp ? 0.6 : 1 }}
           >
-            Guardar perfil
+            {guardandoWhatsapp ? "Guardando…" : "Guardar perfil"}
           </button>
         </>
       ) : (

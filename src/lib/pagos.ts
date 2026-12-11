@@ -1,5 +1,5 @@
-import { DEMO_TODAY, type Pago } from "./data";
-import { MESES_CORTOS, diffDias, fmtCorto, money, parseISO } from "./fecha";
+import type { Pago } from "@/store/olympus-store";
+import { MESES_CORTOS, diffDias, fmtCorto, money, parseISO, toISO } from "./fecha";
 
 export type EstadoPago =
   | "pagado"
@@ -40,11 +40,11 @@ const SIN_PAGO: ResumenPago = {
  * dentro de 7 días → "Próximo a vencer" (naranja); pagado → verde.
  */
 export function resumenPago(nombreCliente: string, pagos: Pago[]): ResumenPago {
-  const pago = pagos.find((p) => p.cliente === nombreCliente);
+  const pago = pagos.find((p) => p.clienteNombre === nombreCliente);
   if (!pago) return SIN_PAGO;
 
-  const hoy = parseISO(DEMO_TODAY);
-  const vence = parseISO(pago.vencimiento);
+  const hoy = parseISO(toISO(new Date()));
+  const vence = parseISO(pago.fechaVencimiento ?? pago.fechaRegistro);
   const vencimientoCorto = fmtCorto(vence);
 
   const historial = Array.from({ length: 3 }, (_, m) => {
@@ -52,16 +52,28 @@ export function resumenPago(nombreCliente: string, pagos: Pago[]): ResumenPago {
     return {
       label: `${MESES_CORTOS[d.getMonth()]} ${d.getFullYear()}`,
       monto: money(pago.monto),
-      estado: m === 0 ? (pago.status === "pagado" ? "Pagado" : "Pendiente") : "Pagado",
+      estado: m === 0 ? (pago.estado === "pagado" ? "Pagado" : "Pendiente") : "Pagado",
     };
   });
 
-  if (pago.status === "pagado") {
+  if (pago.estado === "pagado") {
     return {
       estado: "pagado",
       etiqueta: "Pagado",
       color: "#059669",
       glow: ",0 0 0 1.5px rgba(5,150,105,0.6),0 4px 14px rgba(5,150,105,0.4)",
+      vencimientoCorto,
+      historial,
+      deuda: null,
+    };
+  }
+
+  if (!pago.fechaVencimiento) {
+    return {
+      estado: "pendiente",
+      etiqueta: "Pendiente",
+      color: "#D4AF37",
+      glow: "",
       vencimientoCorto,
       historial,
       deuda: null,

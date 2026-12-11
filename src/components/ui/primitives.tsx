@@ -67,17 +67,20 @@ export function SoftCard({
   style,
   radius = 16,
   padding = 14,
+  onClick,
 }: {
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
   radius?: number;
   padding?: number | string;
+  onClick?: () => void;
 }) {
   return (
     <div
       className={`glass-soft ${className}`}
       style={{ borderRadius: radius, padding, ...style }}
+      onClick={onClick}
     >
       {children}
     </div>

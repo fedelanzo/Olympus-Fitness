@@ -9,7 +9,7 @@ import {
 } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import { EjercicioCard } from "@/components/cliente/ejercicio-card";
-import type { Ejercicio } from "@/lib/data";
+import type { EjercicioActivo as Ejercicio } from "@/store/olympus-store";
 
 /**
  * Porción del alto que ocupa cada ejercicio. El resto queda como aire
@@ -87,7 +87,7 @@ export function RuedaEjercicios({
 }) {
   const contenedor = useRef<HTMLDivElement | null>(null);
   const [indice, setIndice] = useState(0);
-  const [expandidoId, setExpandidoId] = useState<number | null>(null);
+  const [expandidoId, setExpandidoId] = useState<string | null>(null);
   const scroll = useMotionValue(0);
   const slot = useMotionValue(0);
   const sinMovimiento = useReducedMotion();

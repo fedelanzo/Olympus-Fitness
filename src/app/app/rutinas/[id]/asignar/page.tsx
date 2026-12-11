@@ -9,7 +9,8 @@ import {
   ModalOverlay,
   ScreenTitle,
 } from "@/components/ui/primitives";
-import { clientes } from "@/lib/data";
+import { toISO } from "@/lib/fecha";
+import { supabase } from "@/lib/supabase";
 import { useOlympus } from "@/store/olympus-store";
 
 type Vigencia = "rango" | "dias";
@@ -17,27 +18,66 @@ type Vigencia = "rango" | "dias";
 export default function AsignarRutinaPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { rutinas, showToast } = useOlympus();
+  const { rutinas, clientesReales: clientes, showToast } = useOlympus();
   const rutina = rutinas.find((r) => String(r.id) === params.id) ?? rutinas[0];
 
   const [modalAbierto, setModalAbierto] = useState(false);
   const [multi, setMulti] = useState(false);
-  const [clienteId, setClienteId] = useState<number | null>(null);
-  const [elegidos, setElegidos] = useState<number[]>([]);
+  const [clienteId, setClienteId] = useState<string | null>(null);
+  const [elegidos, setElegidos] = useState<string[]>([]);
   const [vigencia, setVigencia] = useState<Vigencia>("rango");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [dias, setDias] = useState("");
+  const [guardando, setGuardando] = useState(false);
 
-  const abrirModal = (id: number) => {
+  const abrirModal = (id: string) => {
     setClienteId(id);
     setElegidos([id]);
     setMulti(false);
     setVigencia("rango");
+    setDesde("");
+    setHasta("");
+    setDias("");
     setModalAbierto(true);
   };
 
-  const confirmar = () => {
+  const confirmar = async () => {
+    if (elegidos.length === 0 || !rutina) return;
+    setGuardando(true);
+
+    const hoy = toISO(new Date());
+    let fechaInicio = hoy;
+    let fechaFin: string | null = null;
+    if (vigencia === "rango") {
+      fechaInicio = desde || hoy;
+      fechaFin = hasta || null;
+    } else {
+      fechaInicio = hoy;
+      const n = Number.parseInt(dias, 10);
+      if (n > 0) {
+        const fin = new Date();
+        fin.setDate(fin.getDate() + n);
+        fechaFin = toISO(fin);
+      }
+    }
+
+    for (const cid of elegidos) {
+      await supabase
+        .from("asignaciones_rutina")
+        .update({ estado: "finalizada" })
+        .eq("cliente_id", cid)
+        .eq("estado", "activa");
+      await supabase.from("asignaciones_rutina").insert({
+        cliente_id: cid,
+        rutina_id: rutina.id,
+        fecha_inicio: fechaInicio,
+        fecha_fin: fechaFin,
+        estado: "activa",
+      });
+    }
+
+    setGuardando(false);
     showToast("Rutina asignada");
     setModalAbierto(false);
     router.push("/app/rutinas");
@@ -52,6 +92,8 @@ export default function AsignarRutinaPage() {
       : "1px solid rgba(255,255,255,0.15)",
     color: activo ? "var(--gold)" : "rgba(255,255,255,0.7)",
   });
+
+  if (!rutina) return null;
 
   return (
     <div className="min-h-screen px-5 pb-[120px] pt-6">
@@ -94,13 +136,24 @@ export default function AsignarRutinaPage() {
                   color: "var(--gold)",
                 }}
               >
-                {c.iniciales}
+                {c.nombre
+                  .split(" ")
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase()}
               </div>
               <div className="text-[13.5px] font-semibold">{c.nombre}</div>
             </div>
           </GlassCard>
         );
       })}
+
+      {clientes.length === 0 && (
+        <div className="py-6 text-center text-[13px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+          No tenés clientes todavía.
+        </div>
+      )}
 
       {modalAbierto && (
         <ModalOverlay onClose={() => setModalAbierto(false)}>
@@ -238,9 +291,11 @@ export default function AsignarRutinaPage() {
             <button
               type="button"
               onClick={confirmar}
+              disabled={guardando}
               className="btn-ios mt-1.5 w-full p-3.5 text-sm"
+              style={{ opacity: guardando ? 0.6 : 1 }}
             >
-              Confirmar asignación
+              {guardando ? "Asignando…" : "Confirmar asignación"}
             </button>
           </ModalCard>
         </ModalOverlay>

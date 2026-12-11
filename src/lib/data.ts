@@ -22,27 +22,6 @@ export interface Cliente {
   email: string;
 }
 
-export interface Ejercicio {
-  id: number;
-  nombre: string;
-  grupo: string;
-  series: number;
-  reps: string;
-  descanso: string;
-  peso: string;
-  intensidad: string;
-  descripcion: string;
-  comentarioEntrenador: string;
-}
-
-export interface Rutina {
-  id: number;
-  nombre: string;
-  nivel: string;
-  exIds: number[];
-  asignados: string[];
-}
-
 export interface Pago {
   id: number;
   cliente: string;
@@ -55,19 +34,30 @@ export interface Pago {
 }
 
 export interface Usuario {
-  id: number;
+  id: string;
   nombre: string;
   role: "entrenador" | "cliente";
   active: boolean;
   info: string;
   entrenador?: string;
+  telefono: string | null;
+  email: string | null;
 }
 
 export interface EntrenadorPendiente {
-  id: number;
+  id: string;
   nombre: string;
-  especialidad: string;
   fecha: string;
+}
+
+/** Ejercicio de la biblioteca real (tabla `ejercicios`) — no confundir con
+ * `Ejercicio`, que es el mock de "ejercicio dentro de una rutina en curso". */
+export interface EjercicioBiblioteca {
+  id: string;
+  nombre: string;
+  grupo: string;
+  descripcion: string;
+  videoUrl: string;
 }
 
 /** Fecha "de hoy" del prototipo: fija para que los estados de diseño sean estables. */
@@ -169,150 +159,6 @@ export const clientes: Cliente[] = [
   },
 ];
 
-export const ejercicios: Ejercicio[] = [
-  {
-    id: 1,
-    nombre: "Sentadilla con Barra",
-    grupo: "Piernas",
-    series: 4,
-    reps: "10",
-    descanso: "90s",
-    peso: "40kg",
-    intensidad: "Alta",
-    descripcion:
-      "Sentadilla trasera con barra olímpica, bajando hasta paralela manteniendo el pecho arriba y el core firme.",
-    comentarioEntrenador:
-      "Controlá la bajada 3 segundos. Si la técnica se rompe en la última serie, bajá el peso.",
-  },
-  {
-    id: 2,
-    nombre: "Press de Banca",
-    grupo: "Pecho",
-    series: 4,
-    reps: "8",
-    descanso: "90s",
-    peso: "30kg",
-    intensidad: "Alta",
-    descripcion:
-      "Press plano con barra, agarre un poco más ancho que los hombros, bajando la barra hasta tocar el pecho.",
-    comentarioEntrenador:
-      "Escápulas retraídas todo el movimiento. Pedile ayuda a un compañero en la última serie.",
-  },
-  {
-    id: 3,
-    nombre: "Peso Muerto Rumano",
-    grupo: "Piernas",
-    series: 3,
-    reps: "12",
-    descanso: "75s",
-    peso: "35kg",
-    intensidad: "Media",
-    descripcion:
-      "Bisagra de cadera con barra, piernas semi-rígidas, bajando hasta sentir el estiramiento en isquios.",
-    comentarioEntrenador:
-      "La barra pegada a las piernas todo el recorrido. No redondees la espalda baja.",
-  },
-  {
-    id: 4,
-    nombre: "Remo con Mancuerna",
-    grupo: "Espalda",
-    series: 3,
-    reps: "12",
-    descanso: "60s",
-    peso: "12kg",
-    intensidad: "Media",
-    descripcion:
-      "Remo unilateral apoyado en banco, tirando el codo hacia la cadera.",
-    comentarioEntrenador:
-      "Evitá rotar el torso. Apretá la espalda arriba antes de bajar.",
-  },
-  {
-    id: 5,
-    nombre: "Press Militar",
-    grupo: "Hombros",
-    series: 3,
-    reps: "10",
-    descanso: "75s",
-    peso: "16kg",
-    intensidad: "Media",
-    descripcion:
-      "Press de hombros con mancuernas, de pie o sentado, empujando hacia arriba sin arquear la espalda.",
-    comentarioEntrenador: "Core apretado para no arquear lumbares. Bajá controlado.",
-  },
-  {
-    id: 6,
-    nombre: "Plancha",
-    grupo: "Core",
-    series: 3,
-    reps: "45 seg",
-    descanso: "45s",
-    peso: "Corporal",
-    intensidad: "Baja",
-    descripcion:
-      "Plancha frontal sobre antebrazos, cuerpo alineado de cabeza a talones.",
-    comentarioEntrenador:
-      "No dejes caer la cadera. Respirá normal, sin aguantar el aire.",
-  },
-  {
-    id: 7,
-    nombre: "Zancadas Búlgaras",
-    grupo: "Piernas",
-    series: 3,
-    reps: "10 c/pierna",
-    descanso: "60s",
-    peso: "10kg",
-    intensidad: "Alta",
-    descripcion:
-      "Zancada con pie trasero elevado en banco, bajando la rodilla delantera hasta 90°.",
-    comentarioEntrenador:
-      "Torso ligeramente inclinado adelante. Cambiá de pierna sin descansar de más.",
-  },
-  {
-    id: 8,
-    nombre: "Curl de Bíceps",
-    grupo: "Brazos",
-    series: 3,
-    reps: "12",
-    descanso: "45s",
-    peso: "8kg",
-    intensidad: "Baja",
-    descripcion: "Curl alterno con mancuernas, codos fijos pegados al torso.",
-    comentarioEntrenador:
-      "Sin balancear el cuerpo para ayudar el movimiento. Bajá bien lento.",
-  },
-];
-
-export const rutinas: Rutina[] = [
-  {
-    id: 1,
-    nombre: "Fuerza Full Body A",
-    nivel: "Intermedio",
-    exIds: [1, 2, 3, 4, 5],
-    asignados: ["Valentina Ríos", "Camila Duarte", "Tomás Aguirre"],
-  },
-  {
-    id: 2,
-    nombre: "Recomposición 12 Semanas",
-    nivel: "Avanzado",
-    exIds: [1, 2, 3, 4, 5, 6],
-    asignados: ["Martín Sosa", "Sofía Bianchi"],
-  },
-  {
-    id: 3,
-    nombre: "Movilidad & Core",
-    nivel: "Principiante",
-    exIds: [6, 7, 8],
-    asignados: ["Nicolás Ferreira"],
-  },
-  {
-    id: 4,
-    nombre: "Powerbuilding Semana 1",
-    nivel: "Avanzado",
-    exIds: [1, 2, 3, 4, 5, 6, 7],
-    asignados: [],
-  },
-];
-
 export const pagosSeed: Pago[] = [
   {
     id: 1,
@@ -376,85 +222,6 @@ export const pagosSeed: Pago[] = [
   },
 ];
 
-export const usuariosSeed: Usuario[] = [
-  {
-    id: 1,
-    nombre: "Macarena Lanzo",
-    role: "entrenador",
-    active: true,
-    info: "Administradora del sistema",
-  },
-  {
-    id: 2,
-    nombre: "Valentina Ríos",
-    role: "cliente",
-    active: true,
-    info: "Plan Fuerza",
-    entrenador: "Macarena Lanzo",
-  },
-  {
-    id: 3,
-    nombre: "Martín Sosa",
-    role: "cliente",
-    active: true,
-    info: "Plan Recomposición",
-    entrenador: "Macarena Lanzo",
-  },
-  {
-    id: 4,
-    nombre: "Camila Duarte",
-    role: "cliente",
-    active: true,
-    info: "Plan Fuerza",
-    entrenador: "Macarena Lanzo",
-  },
-  {
-    id: 5,
-    nombre: "Nicolás Ferreira",
-    role: "cliente",
-    active: false,
-    info: "Plan Movilidad · Pausado",
-    entrenador: "Macarena Lanzo",
-  },
-  {
-    id: 6,
-    nombre: "Sofía Bianchi",
-    role: "cliente",
-    active: true,
-    info: "Plan Recomposición",
-    entrenador: "Macarena Lanzo",
-  },
-  {
-    id: 7,
-    nombre: "Tomás Aguirre",
-    role: "cliente",
-    active: true,
-    info: "Plan Fuerza",
-    entrenador: "Macarena Lanzo",
-  },
-];
-
-export const entrenadoresPendientesSeed: EntrenadorPendiente[] = [
-  {
-    id: 1,
-    nombre: "Facundo Rossi",
-    especialidad: "Personal Trainer · Cert. CPT",
-    fecha: "Hace 2 días",
-  },
-  {
-    id: 2,
-    nombre: "Yamila Cortez",
-    especialidad: "Yoga & Movilidad · Cert. adjunta",
-    fecha: "Hace 5 días",
-  },
-  {
-    id: 3,
-    nombre: "Braian Ledesma",
-    especialidad: "Crossfit Coach · Cert. adjunta",
-    fecha: "Hoy",
-  },
-];
-
 export const testimonios = [
   {
     quote: "Bajé 8kg y por primera vez entendí cómo entrenar con criterio.",
@@ -486,16 +253,6 @@ export const servicios = [
 ];
 
 /** Disponibilidad de turnos publicada por la entrenadora (mock). */
-export const turnosDisponibilidad: Record<string, string[]> = {
-  "2026-08-10": ["09:00", "10:30", "16:00"],
-  "2026-08-12": ["09:00", "11:00"],
-  "2026-08-14": ["10:00", "12:00", "17:00"],
-  "2026-08-17": ["09:00", "10:30"],
-  "2026-08-19": ["16:00", "17:30"],
-  "2026-08-21": ["09:00", "11:00", "15:00"],
-  "2026-08-24": ["09:00", "12:00"],
-};
-
 export const gruposBase = [
   "Piernas",
   "Pecho",

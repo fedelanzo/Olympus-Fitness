@@ -2,9 +2,27 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 export default function RecuperarPasswordPage() {
+  const [email, setEmail] = useState("");
   const [enviado, setEnviado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [cargando, setCargando] = useState(false);
+
+  const enviarEnlace = async () => {
+    setError(null);
+    setCargando(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/actualizar-password`,
+    });
+    setCargando(false);
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setEnviado(true);
+  };
 
   return (
     <div className="flex min-h-screen items-center justify-center p-6">
@@ -53,13 +71,21 @@ export default function RecuperarPasswordPage() {
               placeholder="tu@email.com"
               className="field mb-[18px]"
               aria-label="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
             />
+            {error && (
+              <p className="mb-3 text-[12.5px]" style={{ color: "#F87171" }}>
+                {error}
+              </p>
+            )}
             <button
               type="button"
-              onClick={() => setEnviado(true)}
-              className="btn-ios w-full p-3.5 text-[14.5px]"
+              disabled={cargando}
+              onClick={enviarEnlace}
+              className="btn-ios w-full p-3.5 text-[14.5px] disabled:opacity-60"
             >
-              Enviar enlace
+              {cargando ? "Enviando…" : "Enviar enlace"}
             </button>
           </>
         )}

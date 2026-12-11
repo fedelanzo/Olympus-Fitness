@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { BackLink, GlassCard, ScreenTitle, SoftCard } from "@/components/ui/primitives";
-import { DEMO_TODAY, clientes } from "@/lib/data";
-import { diffDias, fmtLargo, money, parseISO } from "@/lib/fecha";
+import { diffDias, fmtLargo, money, parseISO, toISO } from "@/lib/fecha";
 import { useOlympus } from "@/store/olympus-store";
 
 const MEDIOS = ["Transferencia", "Efectivo", "Tarjeta", "Mercado Pago"];
@@ -21,7 +20,7 @@ const BOTON_NARANJA = {
 };
 
 function EtiquetaEstado({ vencimiento }: { vencimiento: string }) {
-  const dias = diffDias(parseISO(vencimiento), parseISO(DEMO_TODAY));
+  const dias = diffDias(parseISO(vencimiento), parseISO(toISO(new Date())));
   const [texto, color, bg, borde] =
     dias < 0
       ? ["Atrasado", "#C084FC", "rgba(147,51,234,0.16)", "rgba(147,51,234,0.45)"]
@@ -50,45 +49,42 @@ function EtiquetaEstado({ vencimiento }: { vencimiento: string }) {
 }
 
 export default function PagosPage() {
-  const { pagos, agregarPago } = useOlympus();
+  const { pagos, clientesReales, agregarPago, marcarPagado } = useOlympus();
   const [formAbierto, setFormAbierto] = useState(false);
+  const hoyIso = toISO(new Date());
   const [form, setForm] = useState({
-    clienteId: String(clientes[0].id),
+    clienteId: "",
     monto: "",
     medio: MEDIOS[0],
-    fechaPago: DEMO_TODAY,
+    fechaPago: hoyIso,
     modoVenc: "manual" as "manual" | "fijo",
-    vencManual: "2026-09-06",
+    vencManual: hoyIso,
     vencFijo: "6",
   });
 
   const total = pagos.reduce((a, p) => a + p.monto, 0);
-  const cobrado = pagos.filter((p) => p.status === "pagado").reduce((a, p) => a + p.monto, 0);
-  const pendientes = pagos.filter((p) => p.status === "pendiente");
-  const pagados = pagos.filter((p) => p.status === "pagado");
+  const cobrado = pagos.filter((p) => p.estado === "pagado").reduce((a, p) => a + p.monto, 0);
+  const pendientes = pagos.filter((p) => p.estado === "pendiente");
+  const pagados = pagos.filter((p) => p.estado === "pagado");
 
   const guardar = () => {
-    const cliente =
-      clientes.find((c) => String(c.id) === form.clienteId) ?? clientes[0];
+    const clienteId = form.clienteId || clientesReales[0]?.id;
+    if (!clienteId) return;
 
     let vencimiento = form.vencManual;
     if (form.modoVenc === "fijo") {
-      const base = parseISO(form.fechaPago || DEMO_TODAY);
+      const base = parseISO(form.fechaPago || hoyIso);
       const dia = Math.min(Number(form.vencFijo) || 1, 28);
       const siguiente = new Date(base.getFullYear(), base.getMonth() + 1, dia);
-      vencimiento = `${siguiente.getFullYear()}-${String(
-        siguiente.getMonth() + 1,
-      ).padStart(2, "0")}-${String(siguiente.getDate()).padStart(2, "0")}`;
+      vencimiento = toISO(siguiente);
     }
 
     agregarPago({
-      cliente: cliente.nombre,
-      plan: cliente.plan,
+      clienteId,
       monto: Number(form.monto) || 0,
-      fecha: form.fechaPago,
-      vencimiento,
+      fechaRegistro: form.fechaPago,
+      fechaVencimiento: vencimiento,
       medioPago: form.medio,
-      status: "pagado",
     });
     setForm({ ...form, monto: "" });
     setFormAbierto(false);
@@ -157,21 +153,22 @@ export default function PagosPage() {
             key={p.id}
             radius={14}
             padding="13px 14px"
-            className="mb-2.5 flex items-center justify-between"
+            onClick={() => marcarPagado(p.id)}
+            className="mb-2.5 flex cursor-pointer items-center justify-between"
             style={{
               boxShadow:
                 "0 6px 18px rgba(0,0,0,0.25),inset 0 1px 0 rgba(255,255,255,0.08)",
             }}
           >
             <div>
-              <div className="text-[13.5px] font-bold">{p.cliente}</div>
+              <div className="text-[13.5px] font-bold">{p.clienteNombre}</div>
               <div className="text-[11.5px]" style={{ color: "rgba(255,255,255,0.45)" }}>
-                {p.plan} · Vence {fmtLargo(p.vencimiento)}
+                {p.fechaVencimiento ? `Vence ${fmtLargo(p.fechaVencimiento)}` : "Sin vencimiento"}
               </div>
             </div>
             <div className="text-right">
               <div className="mb-[5px] text-[13.5px] font-bold">{money(p.monto)}</div>
-              <EtiquetaEstado vencimiento={p.vencimiento} />
+              {p.fechaVencimiento && <EtiquetaEstado vencimiento={p.fechaVencimiento} />}
             </div>
           </SoftCard>
         ))}
@@ -195,9 +192,9 @@ export default function PagosPage() {
             }}
           >
             <div>
-              <div className="text-[13.5px] font-bold">{p.cliente}</div>
+              <div className="text-[13.5px] font-bold">{p.clienteNombre}</div>
               <div className="text-[11.5px]" style={{ color: "rgba(255,255,255,0.45)" }}>
-                {p.plan} · {fmtLargo(p.fecha)}
+                {fmtLargo(p.fechaRegistro)}
                 {p.medioPago ? ` · ${p.medioPago}` : ""}
               </div>
             </div>
@@ -250,7 +247,7 @@ export default function PagosPage() {
               value={form.clienteId}
               onChange={(e) => setForm({ ...form, clienteId: e.target.value })}
             >
-              {clientes.map((c) => (
+              {clientesReales.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nombre}
                 </option>

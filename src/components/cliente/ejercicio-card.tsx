@@ -3,8 +3,7 @@
 import { motion } from "motion/react";
 import { TextoRuleta } from "@/components/cliente/texto-ruleta";
 import { SoftCard, Tag } from "@/components/ui/primitives";
-import type { Ejercicio } from "@/lib/data";
-import { useOlympus } from "@/store/olympus-store";
+import { useOlympus, type EjercicioActivo as Ejercicio } from "@/store/olympus-store";
 
 function Fila({
   label,

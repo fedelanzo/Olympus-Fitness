@@ -15,10 +15,10 @@ import { useOlympus } from "@/store/olympus-store";
  */
 export function BotonSalir() {
   const router = useRouter();
-  const { setRol } = useOlympus();
+  const { cerrarSesion } = useOlympus();
 
-  const salir = () => {
-    setRol(null);
+  const salir = async () => {
+    await cerrarSesion();
     router.push("/");
   };
 

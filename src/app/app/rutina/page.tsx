@@ -7,22 +7,16 @@ import { RuedaEjercicios } from "@/components/cliente/rueda-ejercicios";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { IconRegistro } from "@/components/ui/icons";
 import { Blob } from "@/components/ui/primitives";
-import { ejercicios, type Ejercicio } from "@/lib/data";
-import { clienteDemo, rutinaDemo } from "@/lib/demo";
-import { useOlympus, type RegistroEjercicio } from "@/store/olympus-store";
+import { useOlympus, type EjercicioActivo, type RegistroEjercicio } from "@/store/olympus-store";
 
 const VACIO: RegistroEjercicio = { peso: "", reps: "", series: "", comentario: "" };
 
 export default function ClienteRutinaPage() {
-  const { guardarRegistro } = useOlympus();
-  const [enRegistro, setEnRegistro] = useState<Ejercicio | null>(null);
+  const { rutinaActiva, miNombre, guardarRegistro } = useOlympus();
+  const [enRegistro, setEnRegistro] = useState<EjercicioActivo | null>(null);
   const [form, setForm] = useState<RegistroEjercicio>(VACIO);
 
-  const lista = rutinaDemo.exIds
-    .map((id) => ejercicios.find((e) => e.id === id))
-    .filter((e): e is Ejercicio => Boolean(e));
-
-  const abrir = (ex: Ejercicio) => {
+  const abrir = (ex: EjercicioActivo) => {
     setEnRegistro(ex);
     setForm(VACIO);
   };
@@ -32,7 +26,7 @@ export default function ClienteRutinaPage() {
     guardarRegistro(enRegistro.id, {
       peso: form.peso || enRegistro.peso,
       reps: form.reps || enRegistro.reps,
-      series: form.series || String(enRegistro.series),
+      series: form.series || enRegistro.series,
       comentario: form.comentario,
     });
     setEnRegistro(null);
@@ -50,10 +44,14 @@ export default function ClienteRutinaPage() {
       <header className="relative mb-3 flex flex-shrink-0 items-center justify-between">
         <div>
           <div className="text-[19px] font-bold">
-            Hola, {clienteDemo.nombre.split(" ")[0]}
+            Hola, {miNombre.split(" ")[0] || "..."}
           </div>
           <div className="text-[12.5px]" style={{ color: "rgba(255,255,255,0.45)" }}>
-            Jueves, 6 de agosto
+            {new Date().toLocaleDateString("es-AR", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            })}
           </div>
         </div>
         <Link href="/app/rutina/registrar" aria-label="Registrar este entrenamiento">
@@ -68,17 +66,28 @@ export default function ClienteRutinaPage() {
         </Link>
       </header>
 
-      <div className="relative mb-2 flex-shrink-0">
-        <div
-          className="text-[10.5px] font-semibold uppercase tracking-[1px]"
-          style={{ color: "#9333EA" }}
-        >
-          {rutinaDemo.nivel}
-        </div>
-        <div className="text-[17px] font-extrabold leading-tight">{rutinaDemo.nombre}</div>
-      </div>
+      {rutinaActiva ? (
+        <>
+          <div className="relative mb-2 flex-shrink-0">
+            <div
+              className="text-[10.5px] font-semibold uppercase tracking-[1px]"
+              style={{ color: "#9333EA" }}
+            >
+              {rutinaActiva.nivel}
+            </div>
+            <div className="text-[17px] font-extrabold leading-tight">{rutinaActiva.nombre}</div>
+          </div>
 
-      <RuedaEjercicios ejercicios={lista} onRegistrar={abrir} />
+          <RuedaEjercicios ejercicios={rutinaActiva.ejercicios} onRegistrar={abrir} />
+        </>
+      ) : (
+        <div
+          className="flex flex-1 items-center justify-center text-center text-[13px]"
+          style={{ color: "rgba(255,255,255,0.45)" }}
+        >
+          Todavía no tenés una rutina activa asignada.
+        </div>
+      )}
 
       <HojaInferior
         abierta={enRegistro !== null}

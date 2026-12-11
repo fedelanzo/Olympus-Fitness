@@ -3,9 +3,8 @@
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { clientes } from "@/lib/data";
-import { clienteDemo } from "@/lib/demo";
-import { ETAPAS, progresoMensual } from "@/lib/progreso";
+import { ETAPAS, PROGRESO_VACIO, progresoMensualReal } from "@/lib/progreso";
+import { supabase } from "@/lib/supabase";
 
 const CURVA = [0.16, 1, 0.3, 1] as const;
 
@@ -29,11 +28,18 @@ function Porcentaje({ valor }: { valor: number }) {
 }
 
 export function ClienteHome() {
-  const indice = clientes.findIndex((c) => c.id === clienteDemo.id);
-  const { porcentaje, etapa, completados, asignados } = progresoMensual(
-    clienteDemo,
-    indice,
-  );
+  const [{ porcentaje, etapa, completados, asignados }, setProgreso] =
+    useState(PROGRESO_VACIO);
+
+  useEffect(() => {
+    (async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return;
+      setProgreso(await progresoMensualReal(session.user.id));
+    })();
+  }, []);
 
   const [rotas, setRotas] = useState<string[]>([]);
   const faltanDibujos = rotas.length > 0;

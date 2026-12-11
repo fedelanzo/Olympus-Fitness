@@ -81,7 +81,7 @@ export function EntrenadorPanel() {
   const { pagos } = useOlympus();
 
   const cobrado = pagos
-    .filter((p) => p.status === "pagado")
+    .filter((p) => p.estado === "pagado")
     .reduce((a, p) => a + p.monto, 0);
   const total = pagos.reduce((a, p) => a + p.monto, 0);
   const activos = clientes.filter((c) => c.estado === "activo").length;
@@ -104,9 +104,9 @@ export function EntrenadorPanel() {
     };
   }, []);
 
-  const pagaron = pagos.filter((p) => p.status === "pagado").length;
+  const pagaron = pagos.filter((p) => p.estado === "pagado").length;
   const pagaronPct = pagos.length ? Math.round((pagaron / pagos.length) * 100) : 0;
-  const pendientes = pagos.filter((p) => p.status === "pendiente");
+  const pendientes = pagos.filter((p) => p.estado === "pendiente");
 
   return (
     <div className="relative min-h-screen overflow-hidden px-5 pb-[120px] pt-6">
@@ -198,7 +198,12 @@ export function EntrenadorPanel() {
           </div>
         )}
         {pendientes.map((p) => {
-          const cliente = clientes.find((c) => c.nombre === p.cliente);
+          const iniciales = p.clienteNombre
+            .split(" ")
+            .map((n) => n[0])
+            .slice(0, 2)
+            .join("")
+            .toUpperCase();
           return (
             <div
               key={p.id}
@@ -210,9 +215,9 @@ export function EntrenadorPanel() {
                   className="flex h-[34px] w-[34px] items-center justify-center rounded-full text-[11px] font-bold"
                   style={{ background: "rgba(147,51,234,0.15)", color: "#9333EA" }}
                 >
-                  {cliente?.iniciales ?? "??"}
+                  {iniciales || "??"}
                 </div>
-                <div className="text-[13.5px] font-semibold">{p.cliente}</div>
+                <div className="text-[13.5px] font-semibold">{p.clienteNombre}</div>
               </div>
               <div className="text-[12.5px] font-semibold" style={{ color: "var(--red)" }}>
                 {money(p.monto)}

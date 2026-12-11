@@ -2,14 +2,20 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/brand/logo";
 import { Blob } from "@/components/ui/primitives";
-import { trainer, type Rol } from "@/lib/data";
+import { type Rol } from "@/lib/data";
+import { supabase } from "@/lib/supabase";
 import { useOlympus } from "@/store/olympus-store";
 
 type Tab = "login" | "registro";
-type PasoCliente = "trainer" | "form";
+type PasoCliente = "trainer" | "form" | "confirmar";
+
+interface EntrenadorDisponible {
+  id: string;
+  nombre: string;
+}
 
 const TAB_ACTIVA = {
   background: "linear-gradient(180deg,rgba(212,175,55,0.38),rgba(212,175,55,0.14))",
@@ -26,18 +32,206 @@ const TAB_INACTIVA = {
   border: "1px solid transparent",
 };
 
+/** Lee el rol real del usuario logueado y decide a dónde entra. */
+async function entrarConSesionReal(
+  userId: string,
+  setRol: (rol: Rol | null) => void,
+  router: ReturnType<typeof useRouter>,
+): Promise<string | null> {
+  const { data: perfil, error } = await supabase
+    .from("perfiles")
+    .select("rol, estado_entrenador")
+    .eq("id", userId)
+    .single();
+
+  if (error || !perfil) return "No se pudo cargar tu perfil.";
+
+  if (perfil.rol === "entrenador") {
+    if (perfil.estado_entrenador === "pendiente") {
+      await supabase.auth.signOut();
+      return "Tu cuenta de entrenador/a todavía está pendiente de aprobación.";
+    }
+    if (perfil.estado_entrenador === "rechazado") {
+      await supabase.auth.signOut();
+      return "Tu solicitud de entrenador/a fue rechazada.";
+    }
+    setRol("entrenador");
+    router.push("/app/inicio");
+    return null;
+  }
+
+  if (perfil.rol === "cliente") {
+    const { data: filaCliente } = await supabase
+      .from("clientes")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (!filaCliente) {
+      const { data: userData } = await supabase.auth.getUser();
+      const entrenadorId = userData.user?.user_metadata?.entrenador_id as
+        | string
+        | undefined;
+      if (entrenadorId) {
+        await supabase.from("clientes").insert({ id: userId, entrenador_id: entrenadorId });
+      }
+    }
+    setRol("cliente");
+    router.push("/app/inicio");
+    return null;
+  }
+
+  setRol("administrador");
+  router.push("/admin/aprobaciones");
+  return null;
+}
+
 export default function AccesoPage() {
   const router = useRouter();
   const { setRol } = useOlympus();
 
   const [tab, setTab] = useState<Tab>("login");
+
+  // --- Login ---
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginCargando, setLoginCargando] = useState(false);
+
+  const iniciarSesion = async () => {
+    setLoginError(null);
+    setLoginCargando(true);
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: loginEmail,
+      password: loginPassword,
+    });
+    if (error || !data.user) {
+      setLoginCargando(false);
+      setLoginError("Email o contraseña incorrectos.");
+      return;
+    }
+    const mensajeError = await entrarConSesionReal(data.user.id, setRol, router);
+    setLoginCargando(false);
+    if (mensajeError) setLoginError(mensajeError);
+  };
+
+  // --- Registro: elección de rol ---
   const [rolRegistro, setRolRegistro] = useState<"cliente" | "entrenador" | null>(null);
+
+  // --- Registro cliente ---
   const [pasoCliente, setPasoCliente] = useState<PasoCliente>("trainer");
+  const [entrenadores, setEntrenadores] = useState<EntrenadorDisponible[]>([]);
+  const [entrenador, setEntrenador] = useState<EntrenadorDisponible | null>(null);
+  const [entrenadorCargando, setEntrenadorCargando] = useState(false);
+  const [clienteNombre, setClienteNombre] = useState("");
+  const [clienteEmail, setClienteEmail] = useState("");
+  const [clientePassword, setClientePassword] = useState("");
+  const [clienteTelefono, setClienteTelefono] = useState("");
+  const [clienteError, setClienteError] = useState<string | null>(null);
+  const [clienteCargando, setClienteCargando] = useState(false);
+
+  useEffect(() => {
+    if (rolRegistro !== "cliente") return;
+    setEntrenadorCargando(true);
+    supabase
+      .from("perfiles")
+      .select("id, nombre, apellido")
+      .eq("rol", "entrenador")
+      .eq("estado_entrenador", "aprobado")
+      .order("nombre")
+      .then(({ data }) => {
+        setEntrenadores(
+          (data ?? []).map((d) => ({
+            id: d.id,
+            nombre: [d.nombre, d.apellido].filter(Boolean).join(" "),
+          })),
+        );
+        setEntrenadorCargando(false);
+      });
+  }, [rolRegistro]);
+
+  const crearCuentaCliente = async () => {
+    if (!entrenador) return;
+    setClienteError(null);
+    setClienteCargando(true);
+    const { data, error } = await supabase.auth.signUp({
+      email: clienteEmail,
+      password: clientePassword,
+      options: {
+        data: {
+          nombre: clienteNombre,
+          rol: "cliente",
+          entrenador_id: entrenador.id,
+          telefono: clienteTelefono.trim() || null,
+        },
+      },
+    });
+    if (error || !data.user) {
+      setClienteCargando(false);
+      setClienteError(error?.message ?? "No se pudo crear la cuenta.");
+      return;
+    }
+    if (data.session) {
+      const { error: insertError } = await supabase
+        .from("clientes")
+        .insert({ id: data.user.id, entrenador_id: entrenador.id });
+      setClienteCargando(false);
+      if (insertError) {
+        setClienteError(insertError.message);
+        return;
+      }
+      setRol("cliente");
+      router.push("/app/inicio");
+    } else {
+      setClienteCargando(false);
+      setPasoCliente("confirmar");
+    }
+  };
+
+  // --- Registro entrenador/a ---
+  const [entrenadorNombre, setEntrenadorNombre] = useState("");
+  const [entrenadorEmail, setEntrenadorEmail] = useState("");
+  const [entrenadorPassword, setEntrenadorPassword] = useState("");
+  const [entrenadorWhatsapp, setEntrenadorWhatsapp] = useState("");
+  const [entrenadorError, setEntrenadorError] = useState<string | null>(null);
+  const [entrenadorRegCargando, setEntrenadorRegCargando] = useState(false);
   const [pendiente, setPendiente] = useState(false);
 
-  const entrar = (rol: Rol, destino: string) => {
-    setRol(rol);
-    router.push(destino);
+  const enviarSolicitudEntrenador = async () => {
+    setEntrenadorError(null);
+    setEntrenadorRegCargando(true);
+    const { data, error } = await supabase.auth.signUp({
+      email: entrenadorEmail,
+      password: entrenadorPassword,
+      options: {
+        data: {
+          nombre: entrenadorNombre,
+          rol: "entrenador",
+          telefono: entrenadorWhatsapp.trim() || null,
+        },
+      },
+    });
+    if (error || !data.user) {
+      setEntrenadorRegCargando(false);
+      setEntrenadorError(error?.message ?? "No se pudo crear la cuenta.");
+      return;
+    }
+    if (data.session && entrenadorWhatsapp.trim()) {
+      await supabase.from("landing_perfil").insert({
+        entrenador_id: data.user.id,
+        telefono_contacto: entrenadorWhatsapp.trim(),
+      });
+    }
+    setEntrenadorRegCargando(false);
+    setPendiente(true);
+  };
+
+  const volverAlInicioRegistro = () => {
+    setRolRegistro(null);
+    setPasoCliente("trainer");
+    setClienteError(null);
+    setEntrenadorError(null);
+    setPendiente(false);
   };
 
   return (
@@ -85,6 +279,8 @@ export default function AccesoPage() {
               type="email"
               placeholder="tu@email.com"
               className="field-gold my-2 mb-4"
+              value={loginEmail}
+              onChange={(e) => setLoginEmail(e.target.value)}
             />
 
             <label className="label-xs" htmlFor="password">
@@ -95,6 +291,8 @@ export default function AccesoPage() {
               type="password"
               placeholder="••••••••"
               className="field-gold my-2 mb-2.5"
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
             />
 
             <div className="mb-5 text-right">
@@ -103,12 +301,19 @@ export default function AccesoPage() {
               </Link>
             </div>
 
+            {loginError && (
+              <p className="mb-3 text-[12.5px]" style={{ color: "#F87171" }}>
+                {loginError}
+              </p>
+            )}
+
             <button
               type="button"
-              onClick={() => entrar("cliente", "/app/inicio")}
-              className="btn-ios mb-4 w-full p-[15px] text-[14.5px]"
+              disabled={loginCargando}
+              onClick={iniciarSesion}
+              className="btn-ios mb-4 w-full p-[15px] text-[14.5px] disabled:opacity-60"
             >
-              Iniciar sesión
+              {loginCargando ? "Ingresando…" : "Iniciar sesión"}
             </button>
 
             <div
@@ -120,7 +325,10 @@ export default function AccesoPage() {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => entrar("cliente", "/app/inicio")}
+                onClick={() => {
+                  setRol("cliente");
+                  router.push("/app/inicio");
+                }}
                 className="flex-1 cursor-pointer rounded-[10px] p-2.5 text-xs font-semibold"
                 style={{
                   background: "rgba(212,175,55,0.12)",
@@ -132,7 +340,10 @@ export default function AccesoPage() {
               </button>
               <button
                 type="button"
-                onClick={() => entrar("entrenador", "/app/inicio")}
+                onClick={() => {
+                  setRol("entrenador");
+                  router.push("/app/inicio");
+                }}
                 className="flex-1 cursor-pointer rounded-[10px] p-2.5 text-xs font-semibold"
                 style={{
                   background: "rgba(147,51,234,0.12)",
@@ -144,7 +355,10 @@ export default function AccesoPage() {
               </button>
               <button
                 type="button"
-                onClick={() => entrar("administrador", "/admin/aprobaciones")}
+                onClick={() => {
+                  setRol("administrador");
+                  router.push("/admin/aprobaciones");
+                }}
                 className="flex-1 cursor-pointer rounded-[10px] p-2.5 text-xs font-semibold"
                 style={{
                   background: "rgba(255,255,255,0.05)",
@@ -228,7 +442,7 @@ export default function AccesoPage() {
               <>
                 <button
                   type="button"
-                  onClick={() => setRolRegistro(null)}
+                  onClick={volverAlInicioRegistro}
                   className="cursor-pointer text-xs"
                   style={{ color: "rgba(255,255,255,0.4)" }}
                 >
@@ -237,37 +451,58 @@ export default function AccesoPage() {
                 <h2 className="mb-[18px] mt-3.5 text-[19px] font-bold">
                   Elegí tu entrenadora
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => setPasoCliente("form")}
-                  className="flex w-full cursor-pointer items-center gap-4 rounded-2xl p-[18px] text-left"
-                  style={{
-                    background: "rgba(212,175,55,0.08)",
-                    border: "1.5px solid rgba(212,175,55,0.4)",
-                  }}
-                >
-                  <div
-                    className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-full font-bold"
-                    style={{
-                      background: "linear-gradient(135deg,#6D28D9,#0A0A0A)",
-                      color: "var(--gold)",
-                    }}
-                  >
-                    ML
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-[14.5px] font-bold">{trainer.nombre}</div>
-                    <div className="text-xs" style={{ color: "var(--gold)" }}>
-                      {trainer.titulo}
-                    </div>
-                  </div>
-                  <span
-                    className="rounded-[10px] px-3.5 py-2 text-xs font-semibold"
-                    style={{ background: "var(--gold)", color: "#050505" }}
-                  >
-                    Elegir
-                  </span>
-                </button>
+                {entrenadorCargando ? (
+                  <p className="text-[13px]" style={{ color: "rgba(255,255,255,0.5)" }}>
+                    Buscando entrenadoras disponibles…
+                  </p>
+                ) : entrenadores.length > 0 ? (
+                  entrenadores.map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => {
+                        setEntrenador(e);
+                        setPasoCliente("form");
+                      }}
+                      className="mb-2.5 flex w-full cursor-pointer items-center gap-4 rounded-2xl p-[18px] text-left"
+                      style={{
+                        background: "rgba(212,175,55,0.08)",
+                        border: "1.5px solid rgba(212,175,55,0.4)",
+                      }}
+                    >
+                      <div
+                        className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-full font-bold"
+                        style={{
+                          background: "linear-gradient(135deg,#6D28D9,#0A0A0A)",
+                          color: "var(--gold)",
+                        }}
+                      >
+                        {e.nombre
+                          .split(" ")
+                          .map((p) => p[0])
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                      <div className="flex-1">
+                        <div className="text-[14.5px] font-bold">{e.nombre}</div>
+                        <div className="text-xs" style={{ color: "var(--gold)" }}>
+                          Entrenadora Personal Certificada
+                        </div>
+                      </div>
+                      <span
+                        className="rounded-[10px] px-3.5 py-2 text-xs font-semibold"
+                        style={{ background: "var(--gold)", color: "#050505" }}
+                      >
+                        Elegir
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-[13px]" style={{ color: "rgba(255,255,255,0.5)" }}>
+                    No hay entrenadoras disponibles en este momento.
+                  </p>
+                )}
               </>
             )}
 
@@ -283,17 +518,81 @@ export default function AccesoPage() {
                   ‹ Volver
                 </button>
                 <h2 className="mb-[18px] mt-3.5 text-[19px] font-bold">Creá tu cuenta</h2>
-                <input placeholder="Nombre completo" className="field mb-3" />
-                <input type="email" placeholder="Email" className="field mb-3" />
-                <input type="password" placeholder="Contraseña" className="field mb-5" />
+                <input
+                  placeholder="Nombre completo"
+                  className="field mb-3"
+                  value={clienteNombre}
+                  onChange={(e) => setClienteNombre(e.target.value)}
+                />
+                <input
+                  type="email"
+                  placeholder="Email"
+                  className="field mb-3"
+                  value={clienteEmail}
+                  onChange={(e) => setClienteEmail(e.target.value)}
+                />
+                <input
+                  type="password"
+                  placeholder="Contraseña"
+                  className="field mb-3"
+                  value={clientePassword}
+                  onChange={(e) => setClientePassword(e.target.value)}
+                />
+                <input
+                  type="tel"
+                  placeholder="WhatsApp (solo dígitos, con código de país)"
+                  className="field mb-5"
+                  value={clienteTelefono}
+                  onChange={(e) => setClienteTelefono(e.target.value)}
+                />
+                {clienteError && (
+                  <p className="mb-3 text-[12.5px]" style={{ color: "#F87171" }}>
+                    {clienteError}
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={() => entrar("cliente", "/app/inicio")}
-                  className="btn-ios w-full p-[15px] text-[14.5px]"
+                  disabled={clienteCargando}
+                  onClick={crearCuentaCliente}
+                  className="btn-ios w-full p-[15px] text-[14.5px] disabled:opacity-60"
                 >
-                  Crear cuenta
+                  {clienteCargando ? "Creando cuenta…" : "Crear cuenta"}
                 </button>
               </>
+            )}
+
+            {/* Paso 2c — cliente: falta confirmar email */}
+            {rolRegistro === "cliente" && pasoCliente === "confirmar" && (
+              <div className="py-5 text-center">
+                <div
+                  className="mx-auto mb-[18px] flex h-16 w-16 items-center justify-center rounded-full text-[26px]"
+                  style={{
+                    background: "rgba(5,150,105,0.12)",
+                    border: "1px solid rgba(5,150,105,0.4)",
+                    color: "var(--green)",
+                  }}
+                >
+                  ✓
+                </div>
+                <h2 className="m-0 mb-2.5 text-[19px] font-bold">Revisá tu correo</h2>
+                <p
+                  className="m-0 mb-6 text-[13.5px] leading-relaxed"
+                  style={{ color: "rgba(255,255,255,0.55)" }}
+                >
+                  Te enviamos un enlace para confirmar tu cuenta. Una vez confirmada, iniciá
+                  sesión con tu email y contraseña.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    volverAlInicioRegistro();
+                    setTab("login");
+                  }}
+                  className="btn-ghost inline-block px-[22px] py-3 text-[13px]"
+                >
+                  Ir a iniciar sesión
+                </button>
+              </div>
             )}
 
             {/* Paso 3a — entrenador completa datos */}
@@ -301,7 +600,7 @@ export default function AccesoPage() {
               <>
                 <button
                   type="button"
-                  onClick={() => setRolRegistro(null)}
+                  onClick={volverAlInicioRegistro}
                   className="cursor-pointer text-xs"
                   style={{ color: "rgba(255,255,255,0.4)" }}
                 >
@@ -310,14 +609,45 @@ export default function AccesoPage() {
                 <h2 className="mb-[18px] mt-3.5 text-[19px] font-bold">
                   Registrate como entrenador/a
                 </h2>
-                <input placeholder="Nombre completo" className="field mb-3" />
-                <input type="email" placeholder="Email" className="field mb-3" />
+                <input
+                  placeholder="Nombre completo"
+                  className="field mb-3"
+                  value={entrenadorNombre}
+                  onChange={(e) => setEntrenadorNombre(e.target.value)}
+                />
+                <input
+                  type="email"
+                  placeholder="Email"
+                  className="field mb-3"
+                  value={entrenadorEmail}
+                  onChange={(e) => setEntrenadorEmail(e.target.value)}
+                />
+                <input
+                  type="password"
+                  placeholder="Contraseña"
+                  className="field mb-3"
+                  value={entrenadorPassword}
+                  onChange={(e) => setEntrenadorPassword(e.target.value)}
+                />
+                <input
+                  type="tel"
+                  placeholder="WhatsApp (solo dígitos, con código de país)"
+                  className="field mb-5"
+                  value={entrenadorWhatsapp}
+                  onChange={(e) => setEntrenadorWhatsapp(e.target.value)}
+                />
+                {entrenadorError && (
+                  <p className="mb-3 text-[12.5px]" style={{ color: "#F87171" }}>
+                    {entrenadorError}
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={() => setPendiente(true)}
-                  className="btn-violet w-full p-3.5 text-[14.5px]"
+                  disabled={entrenadorRegCargando}
+                  onClick={enviarSolicitudEntrenador}
+                  className="btn-violet w-full p-3.5 text-[14.5px] disabled:opacity-60"
                 >
-                  Enviar solicitud
+                  {entrenadorRegCargando ? "Enviando…" : "Enviar solicitud"}
                 </button>
               </>
             )}

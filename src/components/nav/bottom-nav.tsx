@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import {
   IconCalendario,
@@ -18,8 +18,7 @@ import {
   IconWhatsapp,
 } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui/primitives";
-import { trainer } from "@/lib/data";
-import { clienteDemo } from "@/lib/demo";
+import { supabase } from "@/lib/supabase";
 import { useOlympus } from "@/store/olympus-store";
 
 const GOLD = "#D4AF37";
@@ -73,18 +72,76 @@ const VACIO_PASSWORD = { actual: "", nueva: "", confirmar: "" };
 /** Botón de perfil del panel Cliente: avatar + desplegable (perfil, contraseña, WhatsApp, salir). */
 function PerfilNavButton() {
   const router = useRouter();
-  const { setRol, showToast } = useOlympus();
+  const { cerrarSesion: cerrarSesionReal, showToast, miNombre } = useOlympus();
   const [abierto, setAbierto] = useState(false);
   const [cambiarPass, setCambiarPass] = useState(false);
   const [passForm, setPassForm] = useState(VACIO_PASSWORD);
+  const [guardandoPass, setGuardandoPass] = useState(false);
+  const [telefonoWhatsapp, setTelefonoWhatsapp] = useState<string | null>(null);
 
-  const cerrarSesion = () => {
+  useEffect(() => {
+    (async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return;
+      const { data: cliente } = await supabase
+        .from("clientes")
+        .select("entrenador_id")
+        .eq("id", session.user.id)
+        .single();
+      if (!cliente) return;
+      const { data: landing } = await supabase
+        .from("landing_perfil")
+        .select("telefono_contacto")
+        .eq("entrenador_id", cliente.entrenador_id)
+        .maybeSingle();
+      if (landing?.telefono_contacto) setTelefonoWhatsapp(landing.telefono_contacto);
+    })();
+  }, []);
+
+  const iniciales = miNombre
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+  const cerrarSesion = async () => {
     setAbierto(false);
-    setRol(null);
+    await cerrarSesionReal();
     router.push("/");
   };
 
-  const guardarPassword = () => {
+  const guardarPassword = async () => {
+    if (!passForm.nueva || passForm.nueva !== passForm.confirmar) {
+      showToast("Las contraseñas nuevas no coinciden");
+      return;
+    }
+    setGuardandoPass(true);
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user?.email) {
+      setGuardandoPass(false);
+      showToast("No disponible en modo demo — iniciá sesión con una cuenta real");
+      return;
+    }
+    const { error: errorVerificacion } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: passForm.actual,
+    });
+    if (errorVerificacion) {
+      setGuardandoPass(false);
+      showToast("Contraseña actual incorrecta");
+      return;
+    }
+    const { error } = await supabase.auth.updateUser({ password: passForm.nueva });
+    setGuardandoPass(false);
+    if (error) {
+      showToast("No se pudo actualizar la contraseña");
+      return;
+    }
     setCambiarPass(false);
     setPassForm(VACIO_PASSWORD);
     showToast("Contraseña actualizada");
@@ -102,7 +159,7 @@ function PerfilNavButton() {
         aria-label="Perfil"
         className="flex cursor-pointer items-center justify-center"
       >
-        <Avatar iniciales={clienteDemo.iniciales} size={26} fontSize={10} />
+        <Avatar iniciales={iniciales || "?"} size={26} fontSize={10} />
       </button>
 
       <AnimatePresence>
@@ -137,17 +194,19 @@ function PerfilNavButton() {
               Cambiar contraseña
             </button>
 
-            <a
-              href={`https://wa.me/${trainer.telefonoWhatsapp}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setAbierto(false)}
-              className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 whitespace-nowrap text-[13px] font-semibold"
-              style={{ color: "var(--green-bright)" }}
-            >
-              <IconWhatsapp size={16} />
-              Escribir a tu entrenadora
-            </a>
+            {telefonoWhatsapp && (
+              <a
+                href={`https://wa.me/${telefonoWhatsapp}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setAbierto(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 whitespace-nowrap text-[13px] font-semibold"
+                style={{ color: "var(--green-bright)" }}
+              >
+                <IconWhatsapp size={16} />
+                Escribir a tu entrenadora
+              </a>
+            )}
 
             <div className="my-1 h-px" style={{ background: "rgba(255,255,255,0.08)" }} />
 
@@ -206,9 +265,11 @@ function PerfilNavButton() {
           type="button"
           whileTap={{ scale: 0.98 }}
           onClick={guardarPassword}
+          disabled={guardandoPass}
           className="btn-ios w-full p-3.5 text-sm"
+          style={{ opacity: guardandoPass ? 0.6 : 1 }}
         >
-          Guardar contraseña
+          {guardandoPass ? "Guardando…" : "Guardar contraseña"}
         </motion.button>
       </HojaInferior>
     </div>

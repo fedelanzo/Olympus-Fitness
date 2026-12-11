@@ -3,11 +3,10 @@
 import { useParams, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { BackLink, GlassCard, ScreenTitle } from "@/components/ui/primitives";
-import { ejercicios as todosLosEjercicios } from "@/lib/data";
 import { useOlympus } from "@/store/olympus-store";
 
 interface ItemSeccion {
-  exId: number;
+  exId: string;
   nombre: string;
   series: string;
   reps: string;
@@ -27,7 +26,7 @@ const INTENSIDADES = ["Baja", "Media", "Alta"];
 export default function EditorRutinaPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { rutinas, grupos, guardarRutina } = useOlympus();
+  const { rutinas, grupos, ejercicios: todosLosEjercicios, guardarRutina } = useOlympus();
 
   const esNueva = params.id === "nueva";
   const rutina = esNueva ? null : rutinas.find((r) => String(r.id) === params.id);
@@ -36,20 +35,20 @@ export default function EditorRutinaPage() {
   const [secciones, setSecciones] = useState<Seccion[]>(() => {
     if (!rutina) return [];
     const porGrupo = new Map<string, ItemSeccion[]>();
-    rutina.exIds.forEach((eid) => {
-      const ex = todosLosEjercicios.find((e) => e.id === eid);
-      if (!ex) return;
-      const items = porGrupo.get(ex.grupo) ?? [];
+    rutina.ejercicios.forEach((it) => {
+      const ex = todosLosEjercicios.find((e) => e.id === it.ejercicioId);
+      const grupo = ex?.grupo ?? "Otros";
+      const items = porGrupo.get(grupo) ?? [];
       items.push({
-        exId: ex.id,
-        nombre: ex.nombre,
-        series: String(ex.series),
-        reps: ex.reps,
-        peso: ex.peso,
-        intensidad: ex.intensidad,
-        comentario: ex.comentarioEntrenador,
+        exId: it.ejercicioId,
+        nombre: it.nombre,
+        series: it.series,
+        reps: it.repeticiones,
+        peso: it.pesoSugerido,
+        intensidad: it.intensidad,
+        comentario: it.observaciones,
       });
-      porGrupo.set(ex.grupo, items);
+      porGrupo.set(grupo, items);
     });
     return [...porGrupo.entries()].map(([grupo, items], i) => ({
       id: i + 1,
@@ -85,10 +84,10 @@ export default function EditorRutinaPage() {
                 {
                   exId: ex.id,
                   nombre: ex.nombre,
-                  series: String(ex.series),
-                  reps: ex.reps,
-                  peso: ex.peso,
-                  intensidad: ex.intensidad,
+                  series: "",
+                  reps: "",
+                  peso: "",
+                  intensidad: "Media",
                   comentario: "",
                 },
               ],
@@ -98,7 +97,7 @@ export default function EditorRutinaPage() {
 
   const actualizarItem = (
     seccionId: number,
-    exId: number,
+    exId: string,
     campo: keyof ItemSeccion,
     valor: string,
   ) =>
@@ -115,16 +114,24 @@ export default function EditorRutinaPage() {
       ),
     );
 
-  const guardar = () => {
-    const exIds = secciones.flatMap((s) => s.items.map((i) => i.exId));
-    guardarRutina({
-      id: rutina?.id ?? Date.now(),
+  const guardar = async () => {
+    const items = secciones.flatMap((s) => s.items).map((it, i) => ({
+      ejercicioId: it.exId,
+      orden: i,
+      series: it.series,
+      repeticiones: it.reps,
+      pesoSugerido: it.peso,
+      intensidad: it.intensidad as "Baja" | "Media" | "Alta",
+      observaciones: it.comentario,
+    }));
+    const ok = await guardarRutina({
+      id: rutina?.id ?? null,
       nombre,
+      descripcion: rutina?.descripcion ?? "",
       nivel: rutina?.nivel ?? "Intermedio",
-      exIds,
-      asignados: rutina?.asignados ?? [],
+      ejercicios: items,
     });
-    router.push("/app/rutinas");
+    if (ok) router.push("/app/rutinas");
   };
 
   return (

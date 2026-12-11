@@ -7,8 +7,8 @@ import { useOlympus } from "@/store/olympus-store";
 
 export default function RutinasPage() {
   const router = useRouter();
-  const { rutinas, rutinasEliminadas, eliminarRutina } = useOlympus();
-  const visibles = rutinas.filter((r) => !rutinasEliminadas.includes(r.id));
+  const { rutinas, eliminarRutina } = useOlympus();
+  const visibles = rutinas;
 
   return (
     <div className="min-h-screen px-5 pb-[120px] pt-6">
@@ -22,7 +22,7 @@ export default function RutinasPage() {
           <div className="mb-2.5">
             <div className="mb-1 text-[14.5px] font-bold">{r.nombre}</div>
             <div className="text-[11.5px] font-semibold" style={{ color: "#9333EA" }}>
-              {r.nivel} · {r.exIds.length} ejercicios
+              {r.nivel} · {r.ejercicios.length} ejercicios
             </div>
           </div>
           <div className="flex gap-2">

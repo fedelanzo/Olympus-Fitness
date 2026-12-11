@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { DEMO_TODAY, ejercicios, type Cliente, type Rutina } from "@/lib/data";
-import { fmtCorto, parseISO } from "@/lib/fecha";
+import { IconWhatsapp } from "@/components/ui/icons";
+import { fmtCorto } from "@/lib/fecha";
 import { resumenPago } from "@/lib/pagos";
 import { useOlympus } from "@/store/olympus-store";
 
-const COMENTARIOS_DEMO = [
-  "Se sintió liviana, buena ejecución.",
-  "Costó un poco al final pero completó todo.",
-  "Muy intensa, aumentar descanso la próxima.",
-];
+export interface ClienteFicha {
+  id: string;
+  nombre: string;
+  telefono: string | null;
+  objetivo: string;
+  infoFisica: string;
+  observaciones: string;
+  activo: boolean;
+}
 
 const GLASS_SHADOW =
   "0 14px 42px rgba(0,0,0,0.5),0 26px 60px rgba(109,40,217,0.2),inset 0 1px 0 rgba(255,255,255,0.16)";
@@ -19,43 +23,55 @@ export function ClienteCard({
   cliente,
   expandido,
   onToggle,
+  onGuardarFicha,
+  onDarDeBaja,
 }: {
-  cliente: Cliente;
+  cliente: ClienteFicha;
   expandido: boolean;
   onToggle: () => void;
+  onGuardarFicha: (datos: {
+    objetivo: string;
+    infoFisica: string;
+    observaciones: string;
+  }) => void;
+  onDarDeBaja: () => void;
 }) {
-  const { pagos, rutinas, darDeBajaCliente } = useOlympus();
+  const { pagos, rutinas } = useOlympus();
   const [rutinaAbierta, setRutinaAbierta] = useState(false);
   const [deudaAbierta, setDeudaAbierta] = useState(false);
   const [historialAbierto, setHistorialAbierto] = useState(false);
+  const [editandoFicha, setEditandoFicha] = useState(false);
+  const [formFicha, setFormFicha] = useState({
+    objetivo: cliente.objetivo,
+    infoFisica: cliente.infoFisica,
+    observaciones: cliente.observaciones,
+  });
+
+  const iniciales = cliente.nombre
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 
   const pago = resumenPago(cliente.nombre, pagos);
-  const rutinaActiva: Rutina | undefined = rutinas.find((r) =>
-    r.asignados.includes(cliente.nombre),
-  );
+  const rutinaActiva = rutinas.find((r) => r.asignados.includes(cliente.nombre));
 
-  const ejerciciosActivos = (rutinaActiva?.exIds ?? [])
-    .map((eid) => {
-      const ex = ejercicios.find((e) => e.id === eid);
-      if (!ex) return null;
-      const seed = cliente.id + eid;
-      const hecho = seed % 4 !== 0;
-      return {
-        ...ex,
-        hecho,
-        comentario: hecho ? COMENTARIOS_DEMO[seed % COMENTARIOS_DEMO.length] : "",
-      };
-    })
-    .filter((e): e is NonNullable<typeof e> => Boolean(e));
+  const ejerciciosActivos = rutinaActiva?.ejercicios ?? [];
 
   const proximas = rutinas
     .filter((r) => !rutinaActiva || r.id !== rutinaActiva.id)
     .slice(0, 2)
     .map((r, i) => {
-      const d = parseISO(DEMO_TODAY);
+      const d = new Date();
       d.setDate(d.getDate() + 7 * (i + 1));
       return { id: r.id, nombre: r.nombre, fecha: fmtCorto(d) };
     });
+
+  const guardarFicha = () => {
+    onGuardarFicha(formFicha);
+    setEditandoFicha(false);
+  };
 
   if (!expandido) {
     return (
@@ -78,7 +94,7 @@ export function ClienteCard({
               fontSize: 26,
             }}
           >
-            {cliente.iniciales}
+            {iniciales}
           </div>
           <div className="max-w-full truncate text-[18px] font-bold">{cliente.nombre}</div>
         </div>
@@ -104,29 +120,139 @@ export function ClienteCard({
             }}
             aria-label="Contraer ficha"
           >
-            {cliente.iniciales}
+            {iniciales}
           </button>
           <div className="flex-1">
             <div className="text-[15.5px] font-extrabold">{cliente.nombre}</div>
-            <div className="text-xs" style={{ color: "var(--gold)" }}>
-              {cliente.plan}
-            </div>
+            {!cliente.activo && (
+              <div className="text-xs" style={{ color: "var(--red)" }}>
+                Dado de baja
+              </div>
+            )}
           </div>
+          {cliente.telefono && (
+            <a
+              href={`https://wa.me/${cliente.telefono}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Escribirle por WhatsApp a ${cliente.nombre}`}
+              className="flex h-[34px] w-[34px] flex-shrink-0 cursor-pointer items-center justify-center rounded-full text-base"
+              style={{
+                background: "rgba(5,150,105,0.12)",
+                border: "1px solid rgba(5,150,105,0.4)",
+                color: "var(--green-bright)",
+              }}
+            >
+              <IconWhatsapp size={16} />
+            </a>
+          )}
           <button
             type="button"
-            onClick={() => darDeBajaCliente(cliente.id)}
+            onClick={onDarDeBaja}
             className="flex-shrink-0 cursor-pointer rounded-full px-3 py-[7px] text-[10.5px] font-semibold"
             style={{
-              background: "rgba(220,38,38,0.12)",
+              background: cliente.activo ? "rgba(220,38,38,0.12)" : "rgba(5,150,105,0.12)",
               backdropFilter: "blur(12px) saturate(1.3)",
-              border: "1px solid rgba(220,38,38,0.4)",
-              boxShadow:
-                "0 4px 14px rgba(220,38,38,0.2),inset 0 1px 0 rgba(255,255,255,0.1)",
-              color: "#F87171",
+              border: cliente.activo
+                ? "1px solid rgba(220,38,38,0.4)"
+                : "1px solid rgba(5,150,105,0.4)",
+              boxShadow: cliente.activo
+                ? "0 4px 14px rgba(220,38,38,0.2),inset 0 1px 0 rgba(255,255,255,0.1)"
+                : "0 4px 14px rgba(5,150,105,0.2),inset 0 1px 0 rgba(255,255,255,0.1)",
+              color: cliente.activo ? "#F87171" : "var(--green)",
             }}
           >
-            Dar de baja
+            {cliente.activo ? "Dar de baja" : "Reactivar"}
           </button>
+        </div>
+
+        <div
+          className="mb-3 rounded-[14px] p-3.5"
+          style={{
+            background: "rgba(255,255,255,0.04)",
+            border: "1px solid rgba(255,255,255,0.08)",
+          }}
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <div
+              className="text-[10px] font-bold uppercase tracking-[0.5px]"
+              style={{ color: "var(--gold)" }}
+            >
+              Ficha
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditandoFicha((v) => !v)}
+              className="cursor-pointer text-[11px] font-semibold"
+              style={{ color: "var(--gold)" }}
+            >
+              {editandoFicha ? "Cancelar" : "Editar"}
+            </button>
+          </div>
+
+          {editandoFicha ? (
+            <>
+              <label className="label-xs" htmlFor={`objetivo-${cliente.id}`}>
+                Objetivo
+              </label>
+              <textarea
+                id={`objetivo-${cliente.id}`}
+                className="field-sm my-1.5 mb-2.5 min-h-[50px] resize-y"
+                style={{ padding: 9, fontSize: 12 }}
+                value={formFicha.objetivo}
+                onChange={(e) => setFormFicha({ ...formFicha, objetivo: e.target.value })}
+              />
+              <label className="label-xs" htmlFor={`info-fisica-${cliente.id}`}>
+                Info física
+              </label>
+              <textarea
+                id={`info-fisica-${cliente.id}`}
+                className="field-sm my-1.5 mb-2.5 min-h-[50px] resize-y"
+                style={{ padding: 9, fontSize: 12 }}
+                value={formFicha.infoFisica}
+                onChange={(e) => setFormFicha({ ...formFicha, infoFisica: e.target.value })}
+              />
+              <label className="label-xs" htmlFor={`observaciones-${cliente.id}`}>
+                Observaciones
+              </label>
+              <textarea
+                id={`observaciones-${cliente.id}`}
+                className="field-sm my-1.5 mb-3 min-h-[50px] resize-y"
+                style={{ padding: 9, fontSize: 12 }}
+                value={formFicha.observaciones}
+                onChange={(e) =>
+                  setFormFicha({ ...formFicha, observaciones: e.target.value })
+                }
+              />
+              <button
+                type="button"
+                onClick={guardarFicha}
+                className="w-full cursor-pointer rounded-[10px] p-2.5 text-[12.5px] font-semibold"
+                style={{
+                  background: "rgba(212,175,55,0.12)",
+                  color: "var(--gold)",
+                  border: "1px solid rgba(212,175,55,0.35)",
+                }}
+              >
+                Guardar ficha
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="mb-1.5 text-[11.5px]" style={{ color: "rgba(255,255,255,0.7)" }}>
+                <span style={{ color: "rgba(255,255,255,0.4)" }}>Objetivo: </span>
+                {cliente.objetivo || "Sin definir"}
+              </div>
+              <div className="mb-1.5 text-[11.5px]" style={{ color: "rgba(255,255,255,0.7)" }}>
+                <span style={{ color: "rgba(255,255,255,0.4)" }}>Info física: </span>
+                {cliente.infoFisica || "Sin definir"}
+              </div>
+              <div className="text-[11.5px]" style={{ color: "rgba(255,255,255,0.7)" }}>
+                <span style={{ color: "rgba(255,255,255,0.4)" }}>Observaciones: </span>
+                {cliente.observaciones || "Sin definir"}
+              </div>
+            </>
+          )}
         </div>
 
         {rutinaActiva && (
@@ -169,37 +295,14 @@ export function ClienteCard({
               <div className="mt-3.5">
                 {ejerciciosActivos.map((ex) => (
                   <div
-                    key={ex.id}
+                    key={ex.ejercicioId}
                     className="py-2.5"
                     style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}
                   >
                     <div className="mb-[3px] text-[13px] font-bold">{ex.nombre}</div>
-                    <div
-                      className="mb-1.5 text-[11px]"
-                      style={{ color: "rgba(255,255,255,0.45)" }}
-                    >
-                      Definido: {ex.series} series × {ex.reps} reps @ {ex.peso}
+                    <div className="text-[11px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+                      Definido: {ex.series} series × {ex.repeticiones} reps @ {ex.pesoSugerido}
                     </div>
-                    {ex.hecho ? (
-                      <>
-                        <div
-                          className="text-[11px] font-semibold"
-                          style={{ color: "var(--green)" }}
-                        >
-                          Registrado: {ex.series} series × {ex.reps} reps @ {ex.peso}
-                        </div>
-                        <div
-                          className="mt-0.5 text-[11px] italic"
-                          style={{ color: "rgba(255,255,255,0.5)" }}
-                        >
-                          &ldquo;{ex.comentario}&rdquo;
-                        </div>
-                      </>
-                    ) : (
-                      <div className="text-[11px]" style={{ color: "rgba(255,255,255,0.35)" }}>
-                        Sin registrar todavía
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>

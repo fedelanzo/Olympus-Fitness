@@ -1,50 +1,172 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   GlassCard,
   ModalCard,
   ModalOverlay,
   ScreenTitle,
 } from "@/components/ui/primitives";
-import { DEMO_TODAY, turnosDisponibilidad } from "@/lib/data";
 import {
   DIAS_LARGOS,
   MESES_LARGOS,
   fmtMesAnio,
   grillaMes,
   parseISO,
+  toISO,
 } from "@/lib/fecha";
+import { supabase } from "@/lib/supabase";
 import { useOlympus } from "@/store/olympus-store";
 
 const CABECERAS = ["D", "L", "M", "M", "J", "V", "S"];
+
+interface MiTurno {
+  id: string;
+  fecha: string;
+  hora: string;
+}
 
 export default function TurnosPage() {
   const { showToast } = useOlympus();
   const [offsetMes, setOffsetMes] = useState(0);
   const [diaElegido, setDiaElegido] = useState<string | null>(null);
   const [franjaElegida, setFranjaElegida] = useState<string | null>(null);
-  const [turnoConfirmado, setTurnoConfirmado] = useState<{ fecha: string; hora: string } | null>(
-    null,
-  );
 
-  const hoy = parseISO(DEMO_TODAY);
+  const [entrenadorId, setEntrenadorId] = useState<string | null>(null);
+  const [disponibilidadPorDia, setDisponibilidadPorDia] = useState<Record<number, string[]>>({});
+  const [ocupadosPorFecha, setOcupadosPorFecha] = useState<Record<string, string[]>>({});
+  const [miTurno, setMiTurno] = useState<MiTurno | null>(null);
+  const [cargando, setCargando] = useState(true);
+
+  const cargarTodo = useCallback(async () => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      setCargando(false);
+      return;
+    }
+
+    const { data: cliente } = await supabase
+      .from("clientes")
+      .select("entrenador_id")
+      .eq("id", session.user.id)
+      .single();
+    if (!cliente) {
+      setCargando(false);
+      return;
+    }
+    setEntrenadorId(cliente.entrenador_id);
+
+    const [{ data: disp }, { data: turnos }] = await Promise.all([
+      supabase
+        .from("disponibilidad_entrenador")
+        .select("dia_semana, horario")
+        .eq("entrenador_id", cliente.entrenador_id),
+      supabase
+        .from("turnos")
+        .select("id, cliente_id, fecha, hora")
+        .eq("entrenador_id", cliente.entrenador_id)
+        .eq("estado", "confirmado")
+        .gte("fecha", toISO(new Date())),
+    ]);
+
+    const porDia: Record<number, string[]> = {};
+    for (const fila of disp ?? []) {
+      const hora = fila.horario.slice(0, 5);
+      (porDia[fila.dia_semana] ??= []).push(hora);
+    }
+    setDisponibilidadPorDia(porDia);
+
+    const ocupados: Record<string, string[]> = {};
+    let propio: MiTurno | null = null;
+    for (const t of turnos ?? []) {
+      const hora = t.hora.slice(0, 5);
+      (ocupados[t.fecha] ??= []).push(hora);
+      if (t.cliente_id === session.user.id && (!propio || t.fecha < propio.fecha)) {
+        propio = { id: t.id, fecha: t.fecha, hora };
+      }
+    }
+    setOcupadosPorFecha(ocupados);
+    setMiTurno(propio);
+    setCargando(false);
+  }, []);
+
+  useEffect(() => {
+    cargarTodo();
+
+    const canal = supabase
+      .channel("cliente-turnos")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "turnos" },
+        () => cargarTodo(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "disponibilidad_entrenador" },
+        () => cargarTodo(),
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(canal);
+    };
+  }, [cargarTodo]);
+
+  const hoy = new Date();
   const refActual = new Date(hoy.getFullYear(), hoy.getMonth() + offsetMes, 1);
   const refSiguiente = new Date(hoy.getFullYear(), hoy.getMonth() + offsetMes + 1, 1);
-  const esDiaConfirmado = turnoConfirmado?.fecha === diaElegido;
+  const esDiaConfirmado = miTurno?.fecha === diaElegido;
 
-  const confirmar = () => {
-    if (!diaElegido || !franjaElegida) return;
-    setTurnoConfirmado({ fecha: diaElegido, hora: franjaElegida });
+  const horariosLibres = (iso: string): string[] => {
+    const diaSemana = parseISO(iso).getDay();
+    const todos = disponibilidadPorDia[diaSemana] ?? [];
+    const ocupadas = ocupadosPorFecha[iso] ?? [];
+    return todos.filter((h) => !ocupadas.includes(h));
+  };
+
+  const confirmar = async () => {
+    if (!diaElegido || !franjaElegida || !entrenadorId) return;
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return;
+    const { data, error } = await supabase
+      .from("turnos")
+      .insert({
+        cliente_id: session.user.id,
+        entrenador_id: entrenadorId,
+        fecha: diaElegido,
+        hora: franjaElegida,
+      })
+      .select("id, fecha, hora")
+      .single();
+    if (error || !data) {
+      showToast("Ese horario ya no está disponible");
+      await cargarTodo();
+      return;
+    }
+    setMiTurno({ id: data.id, fecha: data.fecha, hora: data.hora.slice(0, 5) });
     showToast("Turno reservado");
     setDiaElegido(null);
     setFranjaElegida(null);
   };
 
-  const cancelarTurno = () => {
-    setTurnoConfirmado(null);
+  const cancelarTurno = async () => {
+    if (!miTurno) return;
+    const { error } = await supabase
+      .from("turnos")
+      .update({ estado: "cancelado" })
+      .eq("id", miTurno.id);
+    if (error) {
+      showToast("No se pudo cancelar el turno");
+      return;
+    }
+    setMiTurno(null);
     showToast("Turno cancelado");
     setDiaElegido(null);
+    await cargarTodo();
   };
 
   const etiquetaDia = (() => {
@@ -83,9 +205,9 @@ export default function TurnosPage() {
         <div className="grid grid-cols-7 gap-1.5">
           {celdas.map((c) => {
             if (c.blank) return <div key={c.key} />;
-            const disponible = Boolean(turnosDisponibilidad[c.iso]);
+            const confirmado = miTurno?.fecha === c.iso;
+            const disponible = confirmado || horariosLibres(c.iso).length > 0;
             const seleccionado = diaElegido === c.iso;
-            const confirmado = turnoConfirmado?.fecha === c.iso;
             return (
               <button
                 key={c.key}
@@ -137,6 +259,12 @@ export default function TurnosPage() {
         </div>
       </div>
 
+      {!cargando && !entrenadorId && (
+        <div className="mb-4 text-[12.5px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+          No pudimos encontrar tu entrenadora asignada.
+        </div>
+      )}
+
       {renderMes(
         refActual,
         <button
@@ -180,7 +308,7 @@ export default function TurnosPage() {
                 ✕
               </button>
             </div>
-            {esDiaConfirmado && turnoConfirmado ? (
+            {esDiaConfirmado && miTurno ? (
               <>
                 <div className="label-xs mb-2.5 block">Tu turno confirmado</div>
                 <div
@@ -191,7 +319,7 @@ export default function TurnosPage() {
                   }}
                 >
                   <span className="text-[13.5px] font-semibold" style={{ color: "var(--green-bright)" }}>
-                    {turnoConfirmado.hora}
+                    {miTurno.hora}
                   </span>
                   <button
                     type="button"
@@ -208,7 +336,7 @@ export default function TurnosPage() {
               <>
                 <div className="label-xs mb-2.5 block">Horarios disponibles</div>
                 <div className="mb-[18px] flex flex-wrap gap-2">
-                  {(turnosDisponibilidad[diaElegido] ?? []).map((f) => {
+                  {horariosLibres(diaElegido).map((f) => {
                     const activo = franjaElegida === f;
                     return (
                       <button

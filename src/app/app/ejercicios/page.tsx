@@ -30,13 +30,8 @@ export default function EjerciciosPage() {
     agregarEjercicio({
       nombre: form.nombre.trim(),
       grupo: form.grupo,
-      series: 3,
-      reps: "10",
-      descanso: "60s",
-      peso: "—",
-      intensidad: "Media",
       descripcion: form.descripcion,
-      comentarioEntrenador: "",
+      videoUrl: form.link,
     });
     setForm({ nombre: "", grupo: form.grupo, link: "", descripcion: "" });
     setFormAbierto(false);

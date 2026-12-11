@@ -36,12 +36,9 @@ export default function AprobacionesPage() {
             <div>
               <div className="text-sm font-bold">{t.nombre}</div>
               <div className="text-[11.5px]" style={{ color: "rgba(255,255,255,0.45)" }}>
-                {t.especialidad}
+                Solicitado: {t.fecha}
               </div>
             </div>
-          </div>
-          <div className="mb-3 text-[11px]" style={{ color: "rgba(255,255,255,0.4)" }}>
-            Solicitado: {t.fecha}
           </div>
           <div className="flex gap-2">
             <button

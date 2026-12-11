@@ -9,9 +9,9 @@
 **Tipo de sistema:** Plataforma web para gestión de entrenamientos personales.
 
 **Objetivo:**
-Desarrollar una aplicación web que permita a una entrenadora personal administrar clientes, rutinas y seguimiento de entrenamientos desde un único sistema, complementando la solución con una landing pública para captación de nuevos clientes.
+Desarrollar una aplicación web que permita a un administrador gestionar **varias entrenadoras** independientes entre sí, cada una administrando sus propios clientes, rutinas y seguimiento de entrenamientos, complementando la solución con una landing pública por entrenadora para captación de nuevos clientes.
 
-El sistema estará diseñado inicialmente para una entrenadora independiente, priorizando simplicidad, velocidad de desarrollo y facilidad de mantenimiento.
+El sistema soporta múltiples entrenadoras en simultáneo (aisladas entre sí: cada una ve solo sus propios clientes/rutinas/pagos/turnos), coordinadas por un único administrador que las aprueba y da de alta/baja. La biblioteca de ejercicios es la excepción: es compartida entre todas las entrenadoras (cualquiera puede leerla; cada una edita solo lo que dio de alta), ya que no hay motivo para que cada una arme su propio catálogo desde cero. *(Corregido 2026-08-12 — la versión anterior de este documento decía "una entrenadora independiente"; eso nunca fue el modelo real, RLS y el panel admin ya estaban armados para varias entrenadoras desde el principio.)*
 
 ---
 
@@ -436,19 +436,20 @@ El sistema deberá:
 
 ---
 
-# 9. Estado de implementación (2026-08-10)
+# 9. Estado de implementación (actualizado 2026-08-11)
 
-El front (`src/`) ya cubre la mayoría de estos RF, pero algunas partes quedaron sin conectar — ni siquiera al estado local de la app, mucho menos a Supabase. Se deja anotado acá, clasificado por dónde corresponde resolverlo, para no perder de vista qué falta y en qué capa:
+El front (`src/`) ya cubre la mayoría de estos RF. Estado real por RF, no lo que dice el diseño original:
 
-| RF | Qué falta | Dónde corresponde |
+| RF | Estado | Detalle |
 |---|---|---|
-| RF-04 (rutinas) | "Duplicar rutina" no tiene botón en `/app/rutinas`. | **Front** (agregar acción + lógica de copia). |
-| RF-04 / RF-05 (asignar rutina) | "Confirmar asignación" no persiste nada, ni siquiera en el mock — es un toast que navega y listo. | **Front** primero (que al menos actualice el store local), **back** después (`asignaciones_rutina`). |
-| RF-07 (registro de entrenamiento) | La pantalla `/app/rutina/registrar` (registro de sesión completa) no llama ninguna función — solo el registro por-ejercicio dentro de `/app/rutina` está conectado al store local. | **Front** (cablear el botón "Guardar entrenamiento" al store), **back** después (`entrenamientos_registrados`). |
-| RF-08 (progreso) | `/app/progreso` es de solo lectura: no hay forma de cargar un peso corporal nuevo ni subir fotos, pese a que el RF pide poder registrarlos. | **Front** (falta el formulario de carga completo), **back** después (`progreso_corporal`, `progreso_fotos` + Storage). |
-| RF-09 (contenido público) | Perfil público sí es editable; testimonios, servicios y galería son de solo lectura o placeholders sin función. | **Front** (agregar CRUD para las tres secciones), **back** después. |
-| RF-10 (prospectos) | No existe ni el formulario de contacto en la landing pública, ni la pantalla de gestión de prospectos del entrenador. | **Front** (construir ambas pantallas desde cero) — la tabla `prospectos` ya está modelada en `docs/modelo-datos.md`, el back está listo esperando que exista el front. |
-| RF-02 (clientes) | La ficha de cliente no tiene forma de editar objetivo/info física/observaciones, solo de verlos. | **Front** (agregar el formulario de edición en la ficha de `ClienteCard`). |
-| RF-01 / Auth | Login, registro, recuperar contraseña y cambiar contraseña son formularios que no llaman a Supabase — solo los botones de "modo demo" funcionan. | **Back** (cablear `src/lib/supabase.ts`, que ya existe pero no se usa en ningún form real). |
+| RF-01 / Auth | ✅ **Back real** | Login, registro (cliente/entrenador), recuperar contraseña, logout y aprobación de entrenadores por admin ya pegan a Supabase de verdad (`perfiles`, RLS, realtime en el panel admin). Cambiar contraseña sigue sin cablear (falta `auth.updateUser`). |
+| RF-12 (turnos) | ✅ **Back real** | Disponibilidad del entrenador y reserva/cancelación del cliente ya persisten en `disponibilidad_entrenador`/`turnos`, con realtime en ambas puntas. |
+| RF-04 (rutinas) | ❌ Mock | Biblioteca de ejercicios y rutinas siguen en `useState`/seed. "Duplicar rutina" no tiene botón. |
+| RF-04 / RF-05 (asignar rutina) | ❌ Mock | "Confirmar asignación" no persiste — sigue siendo un toast que navega. La tabla `asignaciones_rutina` ya tiene lo necesario (vigencia por fechas + `dias_semana`, agregada 2026-08-11 para que el calendario pueda usarla después), pero requiere que `rutinas`/`ejercicios` sean reales primero (FK). |
+| RF-07 (registro de entrenamiento) | ❌ Mock | `/app/rutina/registrar` no llama ninguna función; el registro por-ejercicio dentro de `/app/rutina` solo actualiza el store local. |
+| RF-08 (progreso) | ❌ Mock | `/app/progreso` de solo lectura, sin carga de peso ni fotos. |
+| RF-09 (contenido público) | ❌ Mock | Perfil editable pero mock; testimonios/servicios/galería de solo lectura o placeholder. |
+| RF-10 (prospectos) | ❌ No existe | Ni formulario de contacto ni pantalla de gestión — la tabla ya está modelada. |
+| RF-02 (clientes) | ❌ Mock | Ficha de cliente no permite editar objetivo/info física/observaciones. |
 
 Detalle técnico de cada tabla/columna/RLS involucrada: `docs/backend-supabase.md`.
